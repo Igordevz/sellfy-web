@@ -1,30 +1,29 @@
 "use client"
 
-import { useEffect, Suspense } from "react"
-import { useRouter, useSearchParams } from "next/navigation"
-import { useAuth } from "@/contexts/auth-context"
-import { Loader2, Plus } from "lucide-react"
-import {
-  SidebarProvider,
-  SidebarInset,
-  SidebarTrigger,
-} from "@/components/ui/sidebar"
 import { AppSidebar } from "@/components/dashboard/app-sidebar"
+import { CheckoutsSection } from "@/components/dashboard/sections/checkouts"
 import { OverviewSection } from "@/components/dashboard/sections/overview"
 import { ProdutosSection } from "@/components/dashboard/sections/produtos"
-import { CheckoutsSection } from "@/components/dashboard/sections/checkouts"
 import { SaquesSection } from "@/components/dashboard/sections/saques"
 import { SettingsSection } from "@/components/dashboard/sections/settings"
-import { Separator } from "@/components/ui/separator"
 import {
   Breadcrumb,
   BreadcrumbItem,
   BreadcrumbList,
   BreadcrumbPage,
 } from "@/components/ui/breadcrumb"
-import { Button } from "@/components/ui/button"
+import { Separator } from "@/components/ui/separator"
+import {
+  SidebarInset,
+  SidebarProvider,
+  SidebarTrigger,
+} from "@/components/ui/sidebar"
+import { useAuth } from "@/contexts/auth-context"
+import { Loader2 } from "lucide-react"
+import { useRouter, useSearchParams } from "next/navigation"
+import { Suspense, useEffect } from "react"
 
-export type Section = "overview" | "produtos" | "checkouts" | "saques" | "settings"
+export type Section = "overview" | "produtos" | "checkouts" | "saques"
 
 const sectionTitles: Record<Section, string> = {
   overview: "Visão Geral",
@@ -79,12 +78,11 @@ function DashboardContent() {
           </div>
         </header>
         <div className="flex flex-1 flex-col gap-4 p-4 pt-0">
-          <div className="min-h-[100vh] flex-1 rounded-xl bg-muted/50 md:min-h-min p-4 mt-4">
+          <div className="min-h-screen  flex-1 rounded-xl bg-muted/50 md:min-h-min p-4 mt-4">
             {activeSection === "overview" && <OverviewSection />}
             {activeSection === "produtos" && <ProdutosSection />}
             {activeSection === "checkouts" && <CheckoutsSection />}
             {activeSection === "saques" && <SaquesSection />}
-            {activeSection === "settings" && <SettingsSection />}
           </div>
         </div>
       </SidebarInset>
