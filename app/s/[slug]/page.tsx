@@ -11,6 +11,10 @@ interface CheckoutData {
   productImg: string[]
   salesPageLink?: string | null
   productFile?: string | null
+  integrations?: {
+    metaPixelEnabled: boolean
+    metaPixelId: string | null
+  }
   checkoutTheme: {
     layout: "classic" | "modern" | "minimal"
     fontFamily: string

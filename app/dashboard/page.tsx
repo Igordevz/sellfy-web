@@ -7,6 +7,7 @@ import { OverviewSection } from "@/components/dashboard/sections/overview"
 import { ProdutosSection } from "@/components/dashboard/sections/produtos"
 import { SaquesSection } from "@/components/dashboard/sections/saques"
 import { SettingsSection } from "@/components/dashboard/sections/settings"
+import { IntegracoesSection } from "@/components/dashboard/sections/integracoes"
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -32,6 +33,7 @@ export type Section =
   | "checkouts"
   | "marketplace"
   | "saques"
+  | "integracoes"
   | "settings"
 
 const sectionTitles: Record<Section, string> = {
@@ -40,6 +42,7 @@ const sectionTitles: Record<Section, string> = {
   checkouts: "Checkout",
   marketplace: "Marketplace",
   saques: "Saques",
+  integracoes: "Integrações",
   settings: "Configurações",
 }
 
@@ -130,6 +133,7 @@ function DashboardContent() {
             {activeSection === "checkouts" && <CheckoutsSection />}
             {activeSection === "marketplace" && <MarketplaceSection />}
             {activeSection === "saques" && <SaquesSection />}
+            {activeSection === "integracoes" && <IntegracoesSection />}
             {activeSection === "settings" && <SettingsSection />}
           </div>
         </div>

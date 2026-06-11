@@ -4,6 +4,7 @@ import { useSearchParams, useRouter } from "next/navigation"
 import {
   IconLayoutDashboard,
   IconPackage,
+  IconPlug,
   IconShoppingBag,
   IconShoppingCart,
   IconWallet,
@@ -30,6 +31,7 @@ const items = [
   { title: "Checkout", icon: IconShoppingCart, section: "checkouts" },
   { title: "Marketplace", icon: IconShoppingBag, section: "marketplace", isNew: true },
   { title: "Saques", icon: IconWallet, section: "saques" },
+  { title: "Integrações", icon: IconPlug, section: "integracoes" },
 ]
 
 export function NavMain() {

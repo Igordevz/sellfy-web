@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useEffect, useRef, useMemo } from "react"
+import { MetaPixelTracker } from "@/components/integrations/meta-pixel-tracker"
 import { Check, Star, Zap, Shield, Quote, Lock, CreditCard, User, ShoppingCart, ChevronRight, Loader2, Copy, ArrowLeft, CheckCircle2 } from "lucide-react"
 import { type Block, type BenefitsBlock, type PaymentMethod } from "@/components/dashboard/checkout-blocks"
 
@@ -32,6 +33,10 @@ interface CheckoutData {
   productImg: string[]
   salesPageLink?: string | null
   productFile?: string | null
+  integrations?: {
+    metaPixelEnabled: boolean
+    metaPixelId: string | null
+  }
   checkoutTheme: {
     layout: "classic" | "modern" | "minimal"
     fontFamily: string
@@ -858,6 +863,12 @@ export function CheckoutPublicView({ checkout }: { checkout: CheckoutData }) {
     amount: number
   } | null>(null)
   const [success, setSuccess] = useState(false)
+  const [initiateCheckout, setInitiateCheckout] = useState(false)
+
+  const pixelId =
+    checkout.integrations?.metaPixelEnabled && checkout.integrations?.metaPixelId
+      ? checkout.integrations.metaPixelId
+      : null
 
   const bumpPrice = firstBump?.price || 0
   const total = useMemo(() => {
@@ -886,6 +897,7 @@ export function CheckoutPublicView({ checkout }: { checkout: CheckoutData }) {
 
     setSubmitting(true)
     setError(null)
+    setInitiateCheckout(true)
     try {
       const apiUrl = process.env.NEXT_PUBLIC_API_URL || "https://5440-2804-88c-c0dd-b300-5166-27ad-1461-1a79.ngrok-free.app"
       const res = await fetch(`${apiUrl}/charges/create`, {
@@ -938,6 +950,13 @@ export function CheckoutPublicView({ checkout }: { checkout: CheckoutData }) {
 
   if (success) {
     return (
+      <>
+        {pixelId && (
+          <MetaPixelTracker
+            pixelId={pixelId}
+            onPurchase={{ value: total, productId: checkout.id }}
+          />
+        )}
       <div
         className="min-h-screen flex items-center justify-center px-4"
         style={{ backgroundColor: t.backgroundColor, color: t.textColor, fontFamily: t.fontFamily }}
@@ -969,11 +988,19 @@ export function CheckoutPublicView({ checkout }: { checkout: CheckoutData }) {
           </p>
         </div>
       </div>
+      </>
     )
   }
 
   if (pixScreen) {
     return (
+      <>
+        {pixelId && (
+          <MetaPixelTracker
+            pixelId={pixelId}
+            onInitiateCheckout={initiateCheckout}
+          />
+        )}
       <div
         className="min-h-screen px-4 py-6 sm:py-10"
         style={{ backgroundColor: t.backgroundColor, color: t.textColor, fontFamily: t.fontFamily }}
@@ -1001,10 +1028,18 @@ export function CheckoutPublicView({ checkout }: { checkout: CheckoutData }) {
           </div>
         </div>
       </div>
+      </>
     )
   }
 
   return (
+    <>
+      {pixelId && (
+        <MetaPixelTracker
+          pixelId={pixelId}
+          onInitiateCheckout={initiateCheckout}
+        />
+      )}
     <form
       onSubmit={handleSubmit}
       className="min-h-screen"
@@ -1057,5 +1092,6 @@ export function CheckoutPublicView({ checkout }: { checkout: CheckoutData }) {
         Powered by <span className="font-semibold">Sellfy</span>
       </div>
     </form>
+    </>
   )
 }
