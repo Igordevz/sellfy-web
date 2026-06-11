@@ -2,6 +2,7 @@
 
 import { AppSidebar } from "@/components/dashboard/app-sidebar"
 import { CheckoutsSection } from "@/components/dashboard/sections/checkouts"
+import { MarketplaceSection } from "@/components/dashboard/sections/marketplace"
 import { OverviewSection } from "@/components/dashboard/sections/overview"
 import { ProdutosSection } from "@/components/dashboard/sections/produtos"
 import { SaquesSection } from "@/components/dashboard/sections/saques"
@@ -9,8 +10,10 @@ import { SettingsSection } from "@/components/dashboard/sections/settings"
 import {
   Breadcrumb,
   BreadcrumbItem,
+  BreadcrumbLink,
   BreadcrumbList,
   BreadcrumbPage,
+  BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb"
 import { Separator } from "@/components/ui/separator"
 import {
@@ -23,13 +26,21 @@ import { Loader2 } from "lucide-react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { Suspense, useEffect } from "react"
 
-export type Section = "overview" | "produtos" | "checkouts" | "saques"
+export type Section =
+  | "overview"
+  | "produtos"
+  | "checkouts"
+  | "marketplace"
+  | "saques"
+  | "settings"
 
 const sectionTitles: Record<Section, string> = {
   overview: "Visão Geral",
   produtos: "Produtos",
   checkouts: "Checkout",
+  marketplace: "Marketplace",
   saques: "Saques",
+  settings: "Configurações",
 }
 
 function DashboardContent() {
@@ -37,6 +48,11 @@ function DashboardContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const activeSection = (searchParams.get("section") as Section) || "overview"
+  const marketplaceProductId = searchParams.get("product")
+  const isMarketplaceCheckout =
+    activeSection === "marketplace" && !!marketplaceProductId
+  const isSaquesWithdraw =
+    activeSection === "saques" && searchParams.get("action") === "withdraw"
 
   useEffect(() => {
     if (!isLoading && !user) {
@@ -68,11 +84,41 @@ function DashboardContent() {
             <Separator orientation="vertical" className="mr-2 h-4" />
             <Breadcrumb>
               <BreadcrumbList>
-                <BreadcrumbItem>
-                  <BreadcrumbPage className="line-clamp-1">
-                    {sectionTitles[activeSection]}
-                  </BreadcrumbPage>
-                </BreadcrumbItem>
+                {isMarketplaceCheckout ? (
+                  <>
+                    <BreadcrumbItem>
+                      <BreadcrumbLink href="/dashboard?section=marketplace">
+                        {sectionTitles.marketplace}
+                      </BreadcrumbLink>
+                    </BreadcrumbItem>
+                    <BreadcrumbSeparator />
+                    <BreadcrumbItem>
+                      <BreadcrumbPage className="line-clamp-1">
+                        Finalizar compra
+                      </BreadcrumbPage>
+                    </BreadcrumbItem>
+                  </>
+                ) : isSaquesWithdraw ? (
+                  <>
+                    <BreadcrumbItem>
+                      <BreadcrumbLink href="/dashboard?section=saques">
+                        {sectionTitles.saques}
+                      </BreadcrumbLink>
+                    </BreadcrumbItem>
+                    <BreadcrumbSeparator />
+                    <BreadcrumbItem>
+                      <BreadcrumbPage className="line-clamp-1">
+                        Solicitar saque
+                      </BreadcrumbPage>
+                    </BreadcrumbItem>
+                  </>
+                ) : (
+                  <BreadcrumbItem>
+                    <BreadcrumbPage className="line-clamp-1">
+                      {sectionTitles[activeSection]}
+                    </BreadcrumbPage>
+                  </BreadcrumbItem>
+                )}
               </BreadcrumbList>
             </Breadcrumb>
           </div>
@@ -82,7 +128,9 @@ function DashboardContent() {
             {activeSection === "overview" && <OverviewSection />}
             {activeSection === "produtos" && <ProdutosSection />}
             {activeSection === "checkouts" && <CheckoutsSection />}
+            {activeSection === "marketplace" && <MarketplaceSection />}
             {activeSection === "saques" && <SaquesSection />}
+            {activeSection === "settings" && <SettingsSection />}
           </div>
         </div>
       </SidebarInset>

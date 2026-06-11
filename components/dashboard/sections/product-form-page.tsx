@@ -10,26 +10,9 @@ import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
 import {
   Loader2, X, Upload, Link, File as FileIcon,
-  AlertCircle, Check, ArrowLeft, Sparkles, ChevronRight, ChevronLeft,
+  AlertCircle, Check, ArrowLeft, ChevronRight, ChevronLeft,
 } from "lucide-react"
-import { AiSuggestionsDialog } from "@/components/dashboard/ai-suggestions-dialog"
 import { CHECKOUT_TEMPLATES } from "@/components/dashboard/checkout-templates"
-
-interface AiGeneratedBlock {
-  type: string; text?: string; content?: string; size?: string; align?: string;
-  items?: string[]; icon?: string; author?: string; role?: string;
-  minutes?: number; label?: string; height?: number; style?: string;
-  showOriginal?: boolean; originalPrice?: number; methods?: string[];
-  defaultMethod?: string; showInstallments?: boolean; maxInstallments?: number;
-  requireName?: boolean; requireEmail?: boolean; requireDocument?: boolean; requirePhone?: boolean;
-  showProductImage?: boolean; showDiscount?: boolean; title?: string; price?: number;
-  action?: string; fullWidth?: boolean;
-}
-
-interface AiGeneratedCheckoutTemplate {
-  layout: string; fontFamily: string; primaryColor: string; backgroundColor: string;
-  textColor: string; buttonColor: string; buttonText: string; blocks: AiGeneratedBlock[];
-}
 
 interface Product {
   id: string
@@ -71,7 +54,6 @@ export function ProductFormPage({ product, onSave, onCancel, onOpenCheckoutEdito
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState("")
   const [deleteConfirm, setDeleteConfirm] = useState(false)
-  const [aiOpen, setAiOpen] = useState(false)
 
   const [form, setForm] = useState({
     name: product?.name || "",
@@ -110,18 +92,6 @@ export function ProductFormPage({ product, onSave, onCancel, onOpenCheckoutEdito
 
   const [selectedTemplateId, setSelectedTemplateId] = useState(product ? "" : CHECKOUT_TEMPLATES[0].id)
   const [selectedTemplatePersonalized, setSelectedTemplatePersonalized] = useState(false)
-  const [aiPrompt, setAiPrompt] = useState("")
-  const [aiLoading, setAiLoading] = useState(false)
-  const [aiGenerated, setAiGenerated] = useState<AiGeneratedCheckoutTemplate | null>(null)
-
-  const [descriptionSuggestions, setDescriptionSuggestions] = useState<string[] | null>(null)
-  const [descriptionSuggestionsLoading, setDescriptionSuggestionsLoading] = useState(false)
-
-  const [showAiChat, setShowAiChat] = useState(false)
-  const [chatPrompt, setChatPrompt] = useState("")
-  const [chatReasoning, setChatReasoning] = useState("")
-  const [chatGenerating, setChatGenerating] = useState(false)
-  const [chatDone, setChatDone] = useState(false)
 
   const uploadToR2 = async (file: File, prefix: string): Promise<string> => {
     const { presignedUrl, publicUrl } = await api.post<{
@@ -140,28 +110,6 @@ export function ProductFormPage({ product, onSave, onCancel, onOpenCheckoutEdito
       if (productFileBlob.startsWith("blob:")) URL.revokeObjectURL(productFileBlob)
     }
   }, [productImgPreview, productFileBlob])
-
-  useEffect(() => {
-    const name = form.name.trim()
-    if (name.length < 3) {
-      setDescriptionSuggestions(null)
-      setDescriptionSuggestionsLoading(false)
-      return
-    }
-    setDescriptionSuggestions(null)
-    setDescriptionSuggestionsLoading(true)
-    const timer = setTimeout(async () => {
-      try {
-        const res = await api.post<{ suggestions: string[] }>("/ai/description-suggestions", { name })
-        setDescriptionSuggestions(res.suggestions)
-      } catch {
-        setDescriptionSuggestions(null)
-      } finally {
-        setDescriptionSuggestionsLoading(false)
-      }
-    }, 800)
-    return () => clearTimeout(timer)
-  }, [form.name])
 
   const handleProductImgFile = (f: File) => {
     if (!f.type.startsWith("image/")) { toast.error("Formato de imagem inválido"); return }
@@ -202,94 +150,6 @@ export function ProductFormPage({ product, onSave, onCancel, onOpenCheckoutEdito
 
   const handlePriceFocus = (e: React.FocusEvent<HTMLInputElement>) => {
     e.target.select()
-  }
-
-  const handleAiApply = (suggestions: {
-    description?: string
-    tags?: string
-    price?: number
-    name?: string
-  }) => {
-    setForm((prev) => {
-      const next = { ...prev }
-      if (suggestions.name) next.name = suggestions.name
-      if (suggestions.description) next.description = suggestions.description
-      if (suggestions.tags) next.tags = suggestions.tags
-      if (suggestions.price !== undefined && suggestions.price > 0) {
-        next.price = suggestions.price
-        setPriceInput(`R$ ${formatBRL(suggestions.price)}`)
-      }
-      return next
-    })
-  }
-
-  const handleAiGenerate = async () => {
-    if (!form.name.trim() && !aiPrompt.trim()) {
-      toast.error("Digite o nome do produto ou uma descrição para gerar o checkout")
-      return
-    }
-    setAiLoading(true)
-    try {
-      const result = await api.post<AiGeneratedCheckoutTemplate>("/ai/checkout-template", {
-        name: form.name.trim() || aiPrompt.trim(),
-        description: aiPrompt.trim() || form.description?.trim(),
-      })
-      setAiGenerated(result)
-      setSelectedTemplateId("ai-generated")
-      setSelectedTemplatePersonalized(false)
-      toast.success("Checkout gerado com IA!")
-    } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message || (err as { message?: string })?.message || "Erro ao gerar checkout"
-      toast.error(msg)
-    } finally {
-      setAiLoading(false)
-    }
-  }
-
-  const handleChatGenerate = async () => {
-    if (!chatPrompt.trim() && !form.name.trim()) {
-      toast.error("Descreva o estilo desejado para o checkout")
-      return
-    }
-    setChatGenerating(true)
-    setChatReasoning("")
-    setChatDone(false)
-    try {
-      const result = await api.post<{ reasoning: string; template: AiGeneratedCheckoutTemplate }>("/ai/checkout-with-reasoning", {
-        name: form.name.trim(),
-        description: form.description?.trim(),
-        prompt: chatPrompt.trim(),
-      })
-      setAiGenerated(result.template)
-      if (result.reasoning) {
-        let i = 0
-        const chars = result.reasoning.split("")
-        const interval = setInterval(() => {
-          if (i < chars.length) {
-            setChatReasoning(chars.slice(0, i + 1).join(""))
-            i++
-          } else {
-            clearInterval(interval)
-            setChatGenerating(false)
-            setChatDone(true)
-          }
-        }, 15)
-      } else {
-        setChatGenerating(false)
-        setChatDone(true)
-      }
-    } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message || (err as { message?: string })?.message || "Erro ao gerar checkout"
-      toast.error(msg)
-      setChatGenerating(false)
-    }
-  }
-
-  const handleChatApply = () => {
-    setSelectedTemplateId("ai-generated")
-    setSelectedTemplatePersonalized(false)
-    setShowAiChat(false)
-    setChatPrompt("")
   }
 
   const validateStep = (): boolean => {
@@ -365,25 +225,12 @@ export function ProductFormPage({ product, onSave, onCancel, onOpenCheckoutEdito
       }
 
       if (productId && selectedTemplateId && !selectedTemplatePersonalized) {
-        if (selectedTemplateId === "ai-generated" && aiGenerated) {
+        const template = CHECKOUT_TEMPLATES.find((t) => t.id === selectedTemplateId)
+        if (template) {
           await api.patch(`/checkout-themes/${productId}`, {
-            layout: aiGenerated.layout,
-            fontFamily: aiGenerated.fontFamily,
-            primaryColor: aiGenerated.primaryColor,
-            backgroundColor: aiGenerated.backgroundColor,
-            textColor: aiGenerated.textColor,
-            buttonColor: aiGenerated.buttonColor,
-            buttonText: aiGenerated.buttonText,
-            blocks: aiGenerated.blocks || [],
+            ...template.theme,
+            blocks: template.blocks(form.name, form.description),
           })
-        } else {
-          const template = CHECKOUT_TEMPLATES.find((t) => t.id === selectedTemplateId)
-          if (template) {
-            await api.patch(`/checkout-themes/${productId}`, {
-              ...template.theme,
-              blocks: template.blocks(form.name, form.description),
-            })
-          }
         }
       }
 
@@ -479,29 +326,6 @@ export function ProductFormPage({ product, onSave, onCancel, onOpenCheckoutEdito
               rows={4}
               placeholder="Descreva os benefícios e transformação que o produto entrega..."
             />
-            {!form.description.trim() && descriptionSuggestions && descriptionSuggestions.length > 0 && (
-              <div className="space-y-1.5 pt-1">
-                <p className="text-xs text-muted-foreground">Sugestões automáticas — clique para usar:</p>
-                <div className="flex flex-col gap-1.5">
-                  {descriptionSuggestions.map((s, i) => (
-                    <button
-                      key={i}
-                      type="button"
-                      onClick={() => setForm((prev) => ({ ...prev, description: s }))}
-                      className="text-left text-sm p-2.5 rounded-lg border border-border hover:border-accent/40 hover:bg-accent/[0.02] transition-all"
-                    >
-                      <p className="text-xs text-foreground leading-relaxed line-clamp-2">{s}</p>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-            {!form.description.trim() && descriptionSuggestionsLoading && (
-              <div className="flex items-center gap-2 text-xs text-muted-foreground pt-1">
-                <Loader2 className="size-3 animate-spin" />
-                Gerando sugestões...
-              </div>
-            )}
           </div>
 
           <div className="space-y-1.5">
@@ -726,179 +550,43 @@ export function ProductFormPage({ product, onSave, onCancel, onOpenCheckoutEdito
         <div className="space-y-6">
           {!product ? (
             <>
-              {showAiChat ? (
-                <div className="space-y-4">
-                  <button
-                    type="button"
-                    onClick={() => { setShowAiChat(false); setChatGenerating(false); setChatDone(false); setChatReasoning("") }}
-                    className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1 transition-colors"
-                  >
-                    <ChevronLeft className="size-3" /> Voltar aos modelos
-                  </button>
-
-                  <div className="rounded-lg border border-border bg-card min-h-[300px] flex flex-col">
-                    <div className="flex-1 p-4 space-y-4 overflow-y-auto max-h-[400px]">
-                      <div className="flex items-start gap-3">
-                        <div className="size-7 rounded-full bg-accent/10 flex items-center justify-center shrink-0 mt-0.5">
-                          <Sparkles className="size-3.5 text-accent" />
-                        </div>
-                        <div className="space-y-2">
-                          <p className="text-xs font-medium text-foreground">Assistente de Checkout</p>
-                          <p className="text-sm text-muted-foreground">
-                            Descreva o estilo, cores, ou referências que você imagina para a página de checkout do <strong className="text-foreground">{form.name}</strong>.
-                          </p>
-                        </div>
-                      </div>
-
-                      {chatPrompt && (
-                        <div className="flex items-start gap-3 justify-end">
-                          <div className="bg-accent text-accent-foreground rounded-xl rounded-tr-sm px-3 py-2 text-sm max-w-[80%]">
-                            {chatPrompt}
-                          </div>
-                        </div>
-                      )}
-
-                      {chatGenerating && (
-                        <div className="flex items-start gap-3">
-                          <div className="size-7 rounded-full bg-accent/10 flex items-center justify-center shrink-0 mt-0.5">
-                            <Sparkles className="size-3.5 text-accent" />
-                          </div>
-                          <div className="space-y-2 flex-1 min-w-0">
-                            <p className="text-xs font-medium text-foreground">Raciocinando...</p>
-                            {chatReasoning ? (
-                              <div className="bg-muted/50 rounded-xl rounded-tl-sm p-3 text-xs text-muted-foreground leading-relaxed whitespace-pre-wrap font-mono">
-                                {chatReasoning}
-                              </div>
-                            ) : (
-                              <div className="flex gap-1">
-                                <span className="size-1.5 rounded-full bg-accent animate-bounce" style={{ animationDelay: "0ms" }} />
-                                <span className="size-1.5 rounded-full bg-accent animate-bounce" style={{ animationDelay: "150ms" }} />
-                                <span className="size-1.5 rounded-full bg-accent animate-bounce" style={{ animationDelay: "300ms" }} />
-                              </div>
-                            )}
-                            {chatDone && (
-                              <div className="space-y-2 pt-1">
-                                <div className="flex items-center gap-2">
-                                  <Check className="size-3.5 text-accent" />
-                                  <span className="text-xs text-muted-foreground">Checkout gerado</span>
-                                </div>
-                                <div
-                                  className="w-full h-8 rounded border flex items-center justify-center text-[10px] font-bold"
-                                  style={{ background: aiGenerated?.backgroundColor || "#fff", color: aiGenerated?.textColor || "#000" }}
-                                >
-                                  {aiGenerated?.layout} · {aiGenerated?.fontFamily}
-                                </div>
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="border-t border-border p-3">
-                      <div className="flex gap-2">
-                        <input
-                          value={chatPrompt}
-                          onChange={(e) => setChatPrompt(e.target.value)}
-                          onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleChatGenerate() } }}
-                          placeholder="Descreva o estilo desejado..."
-                          className="flex-1 h-9 px-3 rounded-lg border border-border bg-background text-sm outline-none focus:border-accent transition-colors"
-                          disabled={chatGenerating}
-                        />
-                        <Button
-                          size="sm"
-                          onClick={chatDone ? handleChatApply : handleChatGenerate}
-                          disabled={(!chatPrompt.trim() && !chatGenerating) || (chatGenerating && !chatDone)}
-                        >
-                          {chatGenerating && !chatDone ? (
-                            <Loader2 className="size-3.5 animate-spin" />
-                          ) : chatDone ? (
-                            <><Check className="size-3.5 mr-1" /> Aplicar</>
-                          ) : (
-                            <><Sparkles className="size-3.5 mr-1" /> Gerar</>
-                          )}
-                        </Button>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <>
-                  <div className="grid grid-cols-3 gap-2">
-                    {aiGenerated && selectedTemplateId === "ai-generated" && !selectedTemplatePersonalized && (
-                      <button
-                        type="button"
-                        onClick={() => { setSelectedTemplateId("ai-generated"); setSelectedTemplatePersonalized(false) }}
-                        className="relative p-3 rounded-lg border-2 text-left transition-all border-accent ring-1 ring-accent/30"
+              <div className="grid grid-cols-3 gap-2">
+                {CHECKOUT_TEMPLATES.map((t) => {
+                  const selected = selectedTemplateId === t.id && !selectedTemplatePersonalized
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => { setSelectedTemplateId(t.id); setSelectedTemplatePersonalized(false) }}
+                      className={`relative p-3 rounded-lg border-2 text-left transition-all ${
+                        selected
+                          ? "border-accent bg-accent/5 ring-1 ring-accent/30"
+                          : "border-border hover:border-accent/30"
+                      }`}
+                    >
+                      <div
+                        className="h-10 rounded mb-1.5 flex items-center justify-center text-xs font-bold"
+                        style={{ background: t.preview.background, color: t.preview.text }}
                       >
-                        <div
-                          className="h-10 rounded mb-1.5 flex items-center justify-center"
-                          style={{ background: aiGenerated.backgroundColor }}
-                        >
-                          <Sparkles className="size-4" style={{ color: aiGenerated.primaryColor }} />
-                        </div>
-                        <p className="text-xs font-medium">Gerado por IA</p>
-                        <p className="text-[10px] text-muted-foreground truncate">{aiGenerated.layout}</p>
+                        {t.name[0]}
+                      </div>
+                      <p className="text-xs font-medium">{t.name}</p>
+                      <p className="text-[10px] text-muted-foreground truncate">{t.description}</p>
+                      {selected && (
                         <div className="absolute top-1.5 right-1.5 size-4 rounded-full bg-accent flex items-center justify-center">
                           <Check className="size-2.5 text-accent-foreground" />
                         </div>
-                      </button>
-                    )}
-                    {CHECKOUT_TEMPLATES.map((t) => {
-                      const selected = selectedTemplateId === t.id && !selectedTemplatePersonalized && !(aiGenerated && selectedTemplateId === "ai-generated")
-                      return (
-                        <button
-                          key={t.id}
-                          type="button"
-                          onClick={() => { setSelectedTemplateId(t.id); setSelectedTemplatePersonalized(false) }}
-                          className={`relative p-3 rounded-lg border-2 text-left transition-all ${
-                            selected
-                              ? "border-accent bg-accent/5 ring-1 ring-accent/30"
-                              : "border-border hover:border-accent/30"
-                          }`}
-                        >
-                          <div
-                            className="h-10 rounded mb-1.5 flex items-center justify-center text-xs font-bold"
-                            style={{ background: t.preview.background, color: t.preview.text }}
-                          >
-                            {t.name[0]}
-                          </div>
-                          <p className="text-xs font-medium">{t.name}</p>
-                          <p className="text-[10px] text-muted-foreground truncate">{t.description}</p>
-                          {selected && (
-                            <div className="absolute top-1.5 right-1.5 size-4 rounded-full bg-accent flex items-center justify-center">
-                              <Check className="size-2.5 text-accent-foreground" />
-                            </div>
-                          )}
-                        </button>
-                      )
-                    })}
-                    <button
-                      type="button"
-                      onClick={() => setShowAiChat(true)}
-                      className="relative p-3 rounded-lg border-2 border-dashed border-border hover:border-accent/30 text-left transition-all"
-                    >
-                      <div className="h-10 rounded mb-1.5 bg-gradient-to-br from-accent/20 to-accent/5 flex items-center justify-center">
-                        <Sparkles className="size-4 text-accent" />
-                      </div>
-                      <p className="text-xs font-medium">Gerar com IA</p>
-                      <p className="text-[10px] text-muted-foreground">Descreva o estilo desejado</p>
+                      )}
                     </button>
-                  </div>
+                  )
+                })}
+              </div>
 
-                  {selectedTemplateId === "ai-generated" && !selectedTemplatePersonalized && (
-                    <p className="text-xs text-muted-foreground flex items-center gap-1">
-                      <Sparkles className="size-3 text-accent" />
-                      Checkout gerado por IA será aplicado automaticamente
-                    </p>
-                  )}
-                  {selectedTemplateId && selectedTemplateId !== "ai-generated" && !selectedTemplatePersonalized && (
-                    <p className="text-xs text-muted-foreground flex items-center gap-1">
-                      <Check className="size-3 text-accent" />
-                      Modelo será aplicado automaticamente ao criar o produto
-                    </p>
-                  )}
-                </>
+              {selectedTemplateId && !selectedTemplatePersonalized && (
+                <p className="text-xs text-muted-foreground flex items-center gap-1">
+                  <Check className="size-3 text-accent" />
+                  Modelo será aplicado automaticamente ao criar o produto
+                </p>
               )}
             </>
           ) : (
@@ -954,14 +642,6 @@ export function ProductFormPage({ product, onSave, onCancel, onOpenCheckoutEdito
           </Button>
         )}
       </div>
-
-      <AiSuggestionsDialog
-        open={aiOpen}
-        onClose={() => setAiOpen(false)}
-        initialName={form.name}
-        initialImageUrl={productImgPreview || null}
-        onApply={handleAiApply}
-      />
     </div>
   )
 }

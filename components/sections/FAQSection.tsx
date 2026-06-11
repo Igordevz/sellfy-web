@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { Plus } from "lucide-react";
+import { glassPanel } from "@/lib/glass";
+import { cn } from "@/lib/utils";
 
 interface FAQItem {
   question: string;
@@ -43,7 +45,7 @@ export default function FAQSection({ className }: FAQSectionProps) {
   ];
 
   return (
-    <section className={`py-20 sm:py-28 ${className}`}>
+    <section id="faq" data-landing-reveal className={`py-20 sm:py-28 ${className}`}>
       <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="text-center mb-14">
           <h2 className="text-3xl sm:text-4xl font-extrabold text-foreground tracking-tight mb-4">
@@ -54,7 +56,7 @@ export default function FAQSection({ className }: FAQSectionProps) {
           </p>
         </div>
 
-        <div>
+        <div className={cn("rounded-3xl px-6 py-2 sm:px-8", glassPanel())}>
           {faqs.map((faq, index) => {
             const isOpen = openIndex === index;
             return (

@@ -1,5 +1,24 @@
 const EXCHANGE_RATE = 5
 
+export function formatBRLAmount(value: number): string {
+  return value.toLocaleString("pt-BR", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })
+}
+
+export function parseBRLAmount(value: string): number {
+  const digits = value.replace(/\D/g, "")
+  if (!digits) return 0
+  return Number(digits) / 100
+}
+
+export function maskBRLAmountInput(raw: string): string {
+  const digits = raw.replace(/\D/g, "")
+  if (!digits) return ""
+  return formatBRLAmount(Number(digits) / 100)
+}
+
 export function formatCurrency(value: number): string {
   if (typeof window === 'undefined') {
     return new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(value);

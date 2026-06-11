@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { formatCurrency } from "@/lib/format-currency";
-import { Trophy, TrendingUp, Loader2 } from "lucide-react";
+import { Trophy, Loader2 } from "lucide-react";
 import { api } from "@/lib/api";
 
 interface ProdutoMaisVendido {
@@ -11,26 +11,37 @@ interface ProdutoMaisVendido {
   totalVendas: number;
 }
 
-export function TopPerformers() {
-  const [products, setProducts] = useState<ProdutoMaisVendido[]>([]);
-  const [loading, setLoading] = useState(true);
+interface TopPerformersProps {
+  products?: ProdutoMaisVendido[];
+  loading?: boolean;
+}
+
+export function TopPerformers({ products: productsProp, loading: loadingProp }: TopPerformersProps = {}) {
+  const [products, setProducts] = useState<ProdutoMaisVendido[]>(productsProp ?? []);
+  const [loadingInternal, setLoadingInternal] = useState(!productsProp);
+  const loading = loadingProp ?? loadingInternal;
 
   useEffect(() => {
+    if (productsProp) {
+      setProducts(productsProp);
+      return;
+    }
+
     api.get<{ produtosMaisVendidos: ProdutoMaisVendido[] }>("/dashboard")
       .then((d) => setProducts(d.produtosMaisVendidos || []))
       .catch(() => {})
-      .finally(() => setLoading(false));
-  }, []);
+      .finally(() => setLoadingInternal(false));
+  }, [productsProp]);
 
   return (
-    <div className="bg-card border border-border rounded-xl p-5 animate-in fade-in slide-in-from-bottom-4 duration-500 delay-300">
-      <div className="flex items-center justify-between mb-5">
+    <div className="rounded-2xl border border-border bg-card p-5 sm:p-6">
+      <div className="mb-5 flex items-center justify-between">
         <div>
-          <h3 className="text-base font-semibold text-foreground">Produtos Mais Vendidos</h3>
-          <p className="text-sm text-muted-foreground mt-0.5">Destaques do período</p>
+          <h3 className="text-base font-semibold text-foreground">Top produtos</h3>
+          <p className="mt-0.5 text-sm text-muted-foreground">Maior receita acumulada</p>
         </div>
-        <div className="flex items-center gap-1 text-warning">
-          <Trophy className="w-5 h-5" />
+        <div className="flex size-9 items-center justify-center rounded-xl bg-primary/15">
+          <Trophy className="size-4 text-primary-foreground" />
         </div>
       </div>
 
@@ -43,39 +54,38 @@ export function TopPerformers() {
           Nenhum produto vendido ainda
         </div>
       ) : (
-        <div className="space-y-3">
-          {products.map((product, index) => (
-            <div
-              key={product.productId}
-              className="group flex items-center justify-between p-3 rounded-lg hover:bg-secondary/50 transition-all duration-200 cursor-pointer animate-in fade-in slide-in-from-right-2"
-              style={{ animationDelay: `${(index + 4) * 100}ms`, animationFillMode: "both" }}
-            >
-              <div className="flex items-center gap-3">
-                <div className="relative">
-                  <div className="w-10 h-10 rounded-full bg-gradient-to-br from-accent/80 to-chart-1 flex items-center justify-center text-sm font-semibold text-accent-foreground">
-                    {product.productName.charAt(0)}
-                  </div>
-                  {index < 3 && (
-                    <div className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-warning text-[10px] font-bold flex items-center justify-center text-background">
-                      {index + 1}
-                    </div>
-                  )}
-                </div>
-                <div>
-                  <p className="text-sm font-medium text-foreground">{product.productName}</p>
-                  <p className="text-xs text-muted-foreground">{product.totalVendas} vendas</p>
-                </div>
-              </div>
+        <div className="space-y-2">
+          {products.slice(0, 5).map((product, index) => {
+            const maxRevenue = products[0]?.totalVendas || 1;
+            const width = Math.max(8, Math.round((product.totalVendas / maxRevenue) * 100));
 
-              <div className="text-right">
-                <p className="text-sm font-semibold text-foreground">{formatCurrency(product.totalVendas)}</p>
-                <div className="flex items-center justify-end gap-1 text-xs text-success">
-                  <TrendingUp className="w-3 h-3" />
-                  Top {index + 1}
+            return (
+              <div
+                key={product.productId}
+                className="rounded-xl border border-border/70 bg-background/40 px-4 py-3 transition-colors hover:bg-secondary/30"
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-xs font-semibold text-primary-foreground">
+                      {index + 1}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium">{product.productName}</p>
+                    </div>
+                  </div>
+                  <p className="shrink-0 text-sm font-semibold tabular-nums">
+                    {formatCurrency(product.totalVendas)}
+                  </p>
+                </div>
+                <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-secondary">
+                  <div
+                    className="h-full rounded-full bg-primary transition-all duration-700"
+                    style={{ width: `${width}%` }}
+                  />
                 </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>

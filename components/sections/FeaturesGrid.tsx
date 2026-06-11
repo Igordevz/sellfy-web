@@ -1,16 +1,27 @@
-import { BarChart3, Package, ShoppingCart, Wallet } from "lucide-react";
+import {
+  BarChart3,
+  Package,
+  ShoppingBag,
+  ShoppingCart,
+  Wallet,
+} from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { glassPanel } from "@/lib/glass";
+import { cn } from "@/lib/utils";
 
-const iconMap: Record<string, React.ComponentType<React.SVGProps<SVGSVGElement>>> = {
+const iconMap = {
   chart: BarChart3,
   package: Package,
   cart: ShoppingCart,
   wallet: Wallet,
-};
+  marketplace: ShoppingBag,
+} as const;
 
 interface Feature {
-  icon: string;
+  icon: keyof typeof iconMap;
   title: string;
   description: string;
+  isNew?: boolean;
 }
 
 interface FeaturesGridProps {
@@ -20,33 +31,40 @@ interface FeaturesGridProps {
 
 export default function FeaturesGrid({ features, className }: FeaturesGridProps) {
   return (
-    <section id="recursos" className={`py-20 sm:py-28 ${className}`}>
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="text-center mb-14">
-          <h2 className="text-3xl sm:text-4xl font-extrabold text-foreground tracking-tight mb-4">
-            Tudo que você precisa do dashboard
+    <section id="recursos" data-landing-reveal className={`py-20 sm:py-28 ${className}`}>
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="mb-12 max-w-2xl">
+          <p className="mb-3 text-sm font-medium text-primary">Recursos</p>
+          <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">
+            Do primeiro produto ao saque na conta
           </h2>
-          <p className="text-lg text-muted-foreground max-w-xl mx-auto">
-            Ferramentas completas para criar, gerenciar e escalar seus infoprodutos.
+          <p className="mt-3 text-lg text-muted-foreground">
+            Tudo o que aparece na sidebar do painel — pensado para quem vende digital.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-          {features.map((f) => {
-            const Icon = iconMap[f.icon] || BarChart3;
+        <div data-landing-stagger className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {features.map((feature) => {
+            const Icon = iconMap[feature.icon];
             return (
               <div
-                key={f.title}
-                className="group p-8 rounded-2xl bg-card border border-border hover:border-primary/30 transition-all duration-300"
+                key={feature.title}
+                data-landing-stagger-item
+                className={cn("rounded-2xl p-6 transition-colors hover:border-primary/30", glassPanel("hover:bg-white/65 dark:hover:bg-card/40"))}
               >
-                <div className="w-11 h-11 rounded-xl bg-primary/10 flex items-center justify-center mb-5 group-hover:bg-primary/20 transition-colors duration-300">
-                  <Icon className="w-5 h-5 text-primary" />
+                <div className="mb-4 flex items-center justify-between">
+                  <div className="flex size-10 items-center justify-center rounded-xl bg-primary/12">
+                    <Icon className="size-5 text-primary" />
+                  </div>
+                  {feature.isNew ? (
+                    <Badge className="bg-primary text-primary-foreground hover:bg-primary">
+                      Novo
+                    </Badge>
+                  ) : null}
                 </div>
-                <h3 className="text-base font-semibold text-foreground mb-2 tracking-tight">
-                  {f.title}
-                </h3>
-                <p className="text-sm text-muted-foreground leading-relaxed">
-                  {f.description}
+                <h3 className="text-base font-semibold tracking-tight">{feature.title}</h3>
+                <p className="mt-2 text-sm leading-6 text-muted-foreground">
+                  {feature.description}
                 </p>
               </div>
             );

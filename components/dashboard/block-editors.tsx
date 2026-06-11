@@ -4,6 +4,7 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
 import { ImageUploadField } from "@/components/ui/image-upload-field"
+import { formatCurrency } from "@/lib/format-currency"
 import { Check, Star, Zap, Shield } from "lucide-react"
 import {
   type HeadingBlock, type TextBlock, type ImageBlock, type ButtonBlock,

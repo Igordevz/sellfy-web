@@ -17,6 +17,8 @@ import {
   type ChartConfig,
 } from "@/components/ui/chart"
 import { api } from "@/lib/api"
+import { glassPanel } from "@/lib/glass"
+import { cn } from "@/lib/utils"
 import { Loader2 } from "lucide-react"
 
 interface DailySale {
@@ -37,16 +39,30 @@ const chartConfig = {
   },
 } satisfies ChartConfig
 
-export function ChartAreaInteractive() {
-  const [data, setData] = React.useState<DailySale[]>([])
-  const [loading, setLoading] = React.useState(true)
+interface ChartAreaInteractiveProps {
+  dailySales?: DailySale[]
+  loading?: boolean
+}
+
+export function ChartAreaInteractive({
+  dailySales,
+  loading: loadingProp,
+}: ChartAreaInteractiveProps = {}) {
+  const [data, setData] = React.useState<DailySale[]>(dailySales ?? [])
+  const [loadingInternal, setLoadingInternal] = React.useState(!dailySales)
+  const loading = loadingProp ?? loadingInternal
 
   React.useEffect(() => {
+    if (dailySales) {
+      setData(dailySales)
+      return
+    }
+
     api.get<{ dailySales: DailySale[] }>("/dashboard")
       .then((d) => setData(d.dailySales || []))
       .catch(() => {})
-      .finally(() => setLoading(false))
-  }, [])
+      .finally(() => setLoadingInternal(false))
+  }, [dailySales])
 
   const filteredData: ChartData[] = React.useMemo(() => {
     const referenceDate = new Date()
@@ -62,12 +78,12 @@ export function ChartAreaInteractive() {
   }, [data])
 
   return (
-    <Card className="pt-0">
-      <CardHeader className="flex items-center gap-2 space-y-0 border-b py-5 sm:flex-row">
+    <Card className={cn("overflow-hidden rounded-2xl pt-0 shadow-none", glassPanel())}>
+      <CardHeader className="flex items-center gap-2 space-y-0 border-b py-5 sm:flex-row sm:px-6">
         <div className="grid flex-1 gap-1">
-          <CardTitle>Vendas por Período</CardTitle>
+          <CardTitle className="text-base">Receita diária</CardTitle>
           <CardDescription>
-            Receita diária dos últimos 30 dias
+            Últimos 30 dias de vendas confirmadas
           </CardDescription>
         </div>
       </CardHeader>

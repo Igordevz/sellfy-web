@@ -5,46 +5,87 @@ import { api } from "@/lib/api";
 import { formatCurrency } from "@/lib/format-currency";
 import { Loader2, CreditCard } from "lucide-react";
 
-export function PipelineOverview() {
-  const [stages, setStages] = useState<{ name: string; value: number; count: number; color: string }[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [totalValue, setTotalValue] = useState(0);
+interface PaymentMethodStat {
+  metodo: string;
+  total: number;
+  quantidade: number;
+}
+
+interface PipelineOverviewProps {
+  pagamentosPorMetodo?: PaymentMethodStat[];
+  saldoPrevisto?: number;
+  loading?: boolean;
+}
+
+function mapPaymentMethods(
+  pagamentosPorMetodo: PaymentMethodStat[],
+  saldoPrevisto: number,
+) {
+  const total = pagamentosPorMetodo.reduce((acc, p) => acc + p.total, 0);
+  const colors = ["bg-primary", "bg-chart-2", "bg-chart-3", "bg-chart-4"];
+  const stages = pagamentosPorMetodo
+    .filter((p) => p.quantidade > 0)
+    .map((p, i) => ({
+      name: p.metodo,
+      value: total > 0 ? Math.round((p.total / total) * 100) : 0,
+      count: p.quantidade,
+      total: p.total,
+      color: colors[i % colors.length],
+    }));
+
+  return {
+    stages,
+    totalValue: saldoPrevisto,
+    hasData: stages.length > 0,
+  };
+}
+
+export function PipelineOverview({
+  pagamentosPorMetodo,
+  saldoPrevisto,
+  loading: loadingProp,
+}: PipelineOverviewProps = {}) {
+  const [stages, setStages] = useState<{ name: string; value: number; count: number; total: number; color: string }[]>([]);
+  const [loadingInternal, setLoadingInternal] = useState(!pagamentosPorMetodo);
+  const [totalValue, setTotalValue] = useState(saldoPrevisto ?? 0);
   const [hasData, setHasData] = useState(false);
+  const loading = loadingProp ?? loadingInternal;
 
   useEffect(() => {
-    api.get<{ pagamentosPorMetodo: { metodo: string; total: number; quantidade: number }[]; saldoPrevisto: number }>("/dashboard")
+    if (pagamentosPorMetodo) {
+      const mapped = mapPaymentMethods(pagamentosPorMetodo, saldoPrevisto ?? 0);
+      setStages(mapped.stages);
+      setTotalValue(mapped.totalValue);
+      setHasData(mapped.hasData);
+      return;
+    }
+
+    api.get<{ pagamentosPorMetodo: PaymentMethodStat[]; saldoPrevisto: number }>("/dashboard")
       .then((d) => {
         if (d.pagamentosPorMetodo && d.pagamentosPorMetodo.length > 0) {
-          const total = d.pagamentosPorMetodo.reduce((acc, p) => acc + p.total, 0);
-          const colors = ["bg-chart-1", "bg-chart-2", "bg-chart-3", "bg-accent"];
-          const mapped = d.pagamentosPorMetodo.map((p, i) => ({
-            name: p.metodo,
-            value: total > 0 ? Math.round((p.total / total) * 100) : 0,
-            count: p.quantidade,
-            color: colors[i % colors.length],
-          }));
-          setStages(mapped);
-          setTotalValue(d.saldoPrevisto);
-          setHasData(true);
+          const mapped = mapPaymentMethods(d.pagamentosPorMetodo, d.saldoPrevisto);
+          setStages(mapped.stages);
+          setTotalValue(mapped.totalValue);
+          setHasData(mapped.hasData);
         }
       })
       .catch(() => {})
-      .finally(() => setLoading(false));
-  }, []);
+      .finally(() => setLoadingInternal(false));
+  }, [pagamentosPorMetodo, saldoPrevisto]);
 
   if (loading) {
     return (
-      <div className="bg-card border border-border rounded-xl p-5 h-[380px] flex items-center justify-center">
+      <div className="flex h-full min-h-[380px] items-center justify-center rounded-2xl border border-border bg-card p-5">
         <Loader2 className="w-6 h-6 text-accent animate-spin" />
       </div>
     );
   }
 
   return (
-    <div className="bg-card border border-border rounded-xl p-5 h-[380px] animate-in fade-in slide-in-from-bottom-4 duration-500 delay-100">
+    <div className="flex h-full min-h-[380px] flex-col rounded-2xl border border-border bg-card p-5 sm:p-6">
       <div className="mb-6">
-        <h3 className="text-base font-semibold text-foreground">Métodos de Pagamento</h3>
-        <p className="text-sm text-muted-foreground mt-0.5">Distribuição por método</p>
+        <h3 className="text-base font-semibold text-foreground">Mix de pagamentos</h3>
+        <p className="mt-0.5 text-sm text-muted-foreground">Como seus clientes pagam</p>
       </div>
 
       {!hasData ? (
@@ -58,10 +99,10 @@ export function PipelineOverview() {
           <div className="space-y-5">
             {stages.map((stage, index) => (
               <div key={stage.name} className="space-y-2">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <span className="text-sm font-medium text-foreground">{stage.name}</span>
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm text-muted-foreground">{stage.count}</span>
+                  <div className="flex items-center gap-2 text-right">
+                    <span className="text-xs text-muted-foreground">{stage.count} vendas</span>
                     <span className="text-sm font-semibold text-foreground">{stage.value}%</span>
                   </div>
                 </div>
@@ -75,10 +116,10 @@ export function PipelineOverview() {
             ))}
           </div>
 
-          <div className="mt-6 pt-5 border-t border-border">
+          <div className="mt-auto border-t border-border pt-5">
             <div className="flex items-center justify-between">
-              <span className="text-sm text-muted-foreground">Valor Total Previsto</span>
-              <span className="text-xl font-bold text-foreground">{formatCurrency(totalValue)}</span>
+              <span className="text-sm text-muted-foreground">Volume total</span>
+              <span className="text-lg font-semibold text-foreground">{formatCurrency(totalValue)}</span>
             </div>
           </div>
         </>

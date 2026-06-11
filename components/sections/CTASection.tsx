@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
+import { glassPanel } from "@/lib/glass";
+import { cn } from "@/lib/utils";
 
 interface CTASectionProps {
   className?: string;
@@ -7,30 +9,36 @@ interface CTASectionProps {
 
 export default function CTASection({ className }: CTASectionProps) {
   return (
-    <section id="cta" className={`py-20 sm:py-28 ${className}`}>
-      <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
-        <div className="p-10 sm:p-14 rounded-3xl border border-border bg-card">
-          <h2 className="text-3xl sm:text-4xl font-extrabold text-foreground tracking-tight mb-4">
-            Comece a vender com apenas 4% de taxa
-          </h2>
-          <p className="text-lg text-muted-foreground mb-8 max-w-lg mx-auto leading-relaxed">
-            Crie sua conta gratuita. Sem mensalidade, sem taxas escondidas.
-          </p>
+    <section id="cta" data-landing-reveal className={`py-20 sm:py-28 ${className}`}>
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className={cn("relative overflow-hidden rounded-3xl border-primary/20 px-8 py-12 sm:px-12 sm:py-16", glassPanel("border-primary/25"))}>
+          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(159,232,112,0.18),transparent_55%)]" />
+          <div className="relative max-w-2xl">
+            <p className="mb-3 text-sm font-medium text-primary">Comece hoje</p>
+            <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">
+              Menos taxa. Mais controle. Painel completo.
+            </h2>
+            <p className="mt-4 text-lg leading-8 text-muted-foreground">
+              Crie sua conta gratuita e use o mesmo dashboard que você viu nos prints —
+              visão geral, saques Pix e marketplace incluídos.
+            </p>
 
-          <Link
-            href="/auth"
-            className="h-12 px-8 rounded-full bg-primary text-primary-foreground font-semibold text-base hover:scale-[1.03] active:scale-[0.98] transition-all duration-200 inline-flex items-center gap-2"
-          >
-            Criar conta gratuita
-            <ArrowRight className="w-5 h-5" />
-          </Link>
-
-          <p className="mt-6 text-sm text-muted-foreground">
-            Já tem uma conta?{" "}
-            <a href="/auth" className="font-semibold text-primary-foreground hover:underline">
-              Faça login
-            </a>
-          </p>
+            <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
+              <Link
+                href="/auth"
+                className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-primary px-7 text-sm font-semibold text-primary-foreground transition-transform hover:scale-[1.02] active:scale-[0.98]"
+              >
+                Criar conta gratuita
+                <ArrowRight className="size-4" />
+              </Link>
+              <Link
+                href="/auth"
+                className="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
+              >
+                Já tenho conta →
+              </Link>
+            </div>
+          </div>
         </div>
       </div>
     </section>
