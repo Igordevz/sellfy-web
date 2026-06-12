@@ -13,10 +13,16 @@ export function parseBRLAmount(value: string): number {
   return Number(digits) / 100
 }
 
-export function maskBRLAmountInput(raw: string): string {
+export function maskBRLAmountInput(raw: string, maxAmount?: number): string {
   const digits = raw.replace(/\D/g, "")
   if (!digits) return ""
-  return formatBRLAmount(Number(digits) / 100)
+  let amount = Number(digits) / 100
+  if (maxAmount !== undefined) {
+    const maxDigits = String(Math.round(maxAmount * 100)).length
+    amount = Number(digits.slice(0, maxDigits)) / 100
+    amount = Math.min(amount, maxAmount)
+  }
+  return formatBRLAmount(amount)
 }
 
 export function formatCurrency(value: number): string {

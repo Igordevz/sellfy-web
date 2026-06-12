@@ -8,10 +8,10 @@ import {
   Plus, Search, Pencil, Trash2, Loader2, X, Package,
   Image, Link, File as FileIcon, Filter, XCircle,
   ArrowUpDown, Clock, DollarSign, Tag, User,
-  ExternalLink, Eye, AlertCircle, FolderDown,
-  Share2, Copy, Check, MessageCircle, Twitter, Send, Facebook
+  ExternalLink, Eye, AlertCircle, FolderDown, Share2,
 } from "lucide-react";
 import { formatCurrency } from "@/lib/format-currency";
+import { ShareCheckoutModal } from "@/components/dashboard/share-checkout-modal";
 import { ProductFormPage } from "./product-form-page";
 
 interface Checkout {
@@ -33,154 +33,6 @@ function slugify(text: string): string {
     .replace(/-+/g, "-")
     .replace(/^-+|-+$/g, "")
     .slice(0, 60) || "produto"
-}
-
-function ShareCheckoutModal({
-  product,
-  slug,
-  onClose,
-}: {
-  product: Product
-  slug: string
-  onClose: () => void
-}) {
-  const origin = typeof window !== "undefined" ? window.location.origin : ""
-  const link = `${origin}/s/${slug}`
-  const [copied, setCopied] = useState(false)
-
-  const message = encodeURIComponent(`Olha esse produto: ${product.name}`)
-  const shareLinks = {
-    whatsapp: `https://wa.me/?text=${message}%20${encodeURIComponent(link)}`,
-    twitter: `https://twitter.com/intent/tweet?text=${message}&url=${encodeURIComponent(link)}`,
-    facebook: `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(link)}`,
-    telegram: `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${message}`,
-  }
-
-  function copyLink() {
-    navigator.clipboard.writeText(link)
-    setCopied(true)
-    toast.success("Link copiado!")
-    setTimeout(() => setCopied(false), 2000)
-  }
-
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4"
-      onClick={onClose}
-    >
-      <div
-        className="bg-card border border-border rounded-2xl w-full max-w-md shadow-xl animate-in fade-in zoom-in-95 duration-200"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between p-5 border-b border-border">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-accent/10 flex items-center justify-center">
-              <Share2 className="w-4.5 h-4.5 text-accent" />
-            </div>
-            <div>
-              <h2 className="text-base font-semibold text-foreground">Compartilhar checkout</h2>
-              <p className="text-xs text-muted-foreground mt-0.5">{product.name}</p>
-            </div>
-          </div>
-          <button
-            onClick={onClose}
-            className="w-8 h-8 rounded-lg text-muted-foreground hover:text-foreground hover:bg-secondary transition-all flex items-center justify-center"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        <div className="p-5 space-y-4">
-          <div>
-            <label className="text-xs font-medium text-muted-foreground block mb-1.5">
-              Link público
-            </label>
-            <div className="flex items-stretch gap-2 p-1.5 rounded-lg border border-border bg-secondary/30">
-              <code className="flex-1 text-xs font-mono px-2 py-1.5 truncate text-foreground">
-                {link}
-              </code>
-              <button
-                onClick={copyLink}
-                className="px-3 py-1.5 rounded-md text-xs font-semibold flex items-center gap-1.5 transition-all shrink-0 bg-accent text-accent-foreground hover:bg-accent/90"
-              >
-                {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                {copied ? "Copiado" : "Copiar"}
-              </button>
-            </div>
-          </div>
-
-          <div>
-            <p className="text-xs font-medium text-muted-foreground block mb-2">
-              Compartilhar em
-            </p>
-            <div className="grid grid-cols-2 gap-2">
-              <a
-                href={shareLinks.whatsapp}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center gap-2 p-3 rounded-lg border border-border hover:border-[#25D366] hover:bg-[#25D366]/5 transition-all group"
-              >
-                <div className="w-9 h-9 rounded-lg bg-[#25D366]/10 flex items-center justify-center group-hover:bg-[#25D366]/20">
-                  <MessageCircle className="w-4.5 h-4.5 text-[#25D366]" />
-                </div>
-                <div className="text-left">
-                  <p className="text-sm font-semibold text-foreground">WhatsApp</p>
-                  <p className="text-[10px] text-muted-foreground">Mensagem direta</p>
-                </div>
-              </a>
-              <a
-                href={shareLinks.twitter}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center gap-2 p-3 rounded-lg border border-border hover:border-foreground hover:bg-foreground/5 transition-all group"
-              >
-                <div className="w-9 h-9 rounded-lg bg-foreground/10 flex items-center justify-center group-hover:bg-foreground/20">
-                  <Twitter className="w-4.5 h-4.5" />
-                </div>
-                <div className="text-left">
-                  <p className="text-sm font-semibold text-foreground">X / Twitter</p>
-                  <p className="text-[10px] text-muted-foreground">Tweetar agora</p>
-                </div>
-              </a>
-              <a
-                href={shareLinks.telegram}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center gap-2 p-3 rounded-lg border border-border hover:border-[#0088cc] hover:bg-[#0088cc]/5 transition-all group"
-              >
-                <div className="w-9 h-9 rounded-lg bg-[#0088cc]/10 flex items-center justify-center group-hover:bg-[#0088cc]/20">
-                  <Send className="w-4.5 h-4.5 text-[#0088cc]" />
-                </div>
-                <div className="text-left">
-                  <p className="text-sm font-semibold text-foreground">Telegram</p>
-                  <p className="text-[10px] text-muted-foreground">Enviar pelo app</p>
-                </div>
-              </a>
-              <a
-                href={shareLinks.facebook}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center gap-2 p-3 rounded-lg border border-border hover:border-[#1877F2] hover:bg-[#1877F2]/5 transition-all group"
-              >
-                <div className="w-9 h-9 rounded-lg bg-[#1877F2]/10 flex items-center justify-center group-hover:bg-[#1877F2]/20">
-                  <Facebook className="w-4.5 h-4.5 text-[#1877F2]" />
-                </div>
-                <div className="text-left">
-                  <p className="text-sm font-semibold text-foreground">Facebook</p>
-                  <p className="text-[10px] text-muted-foreground">Compartilhar post</p>
-                </div>
-              </a>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 p-3 rounded-lg bg-secondary/50 text-xs text-muted-foreground">
-            <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-            <span>Quem abrir este link verá seu checkout público pronto para comprar.</span>
-          </div>
-        </div>
-      </div>
-    </div>
-  )
 }
 
 interface Product {
@@ -562,7 +414,7 @@ export function ProdutosSection() {
           {filtered.map((product, index) => (
             <div
               key={product.id}
-              className="group bg-card border border-border rounded-xl overflow-hidden hover:border-accent/50 hover:shadow-sm hover:shadow-accent/5 transition-all duration-300 animate-in fade-in slide-in-from-bottom-4"
+              className="group flex flex-col min-h-[320px] bg-card border border-border rounded-xl overflow-hidden hover:border-accent/50 hover:shadow-sm hover:shadow-accent/5 transition-all duration-300 animate-in fade-in slide-in-from-bottom-4"
               style={{ animationDelay: `${index * 50}ms`, animationFillMode: "both" }}
             >
               <div className="relative aspect-[4/3] overflow-hidden bg-secondary">
@@ -624,18 +476,18 @@ export function ProdutosSection() {
                   </div>
                 )}
               </div>
-              <div className="p-4">
+              <div className="flex flex-col flex-1 p-4">
                 <div className="mb-2">
-                  <h3 className="text-sm font-semibold text-foreground leading-tight line-clamp-1 group-hover:text-accent transition-colors">
+                  <h3 className="text-sm font-semibold text-foreground leading-tight line-clamp-2 group-hover:text-accent transition-colors">
                     {product.name}
                   </h3>
                   {product.producerDisplayName && (
-                    <p className="text-xs text-muted-foreground mt-0.5 flex items-center gap-1">
-                      <User className="w-3 h-3" /> {product.producerDisplayName}
+                    <p className="text-xs text-muted-foreground mt-0.5 flex items-center gap-1 truncate">
+                      <User className="w-3 h-3 shrink-0" /> {product.producerDisplayName}
                     </p>
                   )}
                 </div>
-                <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed mb-3">
+                <p className="text-xs text-muted-foreground line-clamp-3 leading-relaxed mb-3 flex-1 max-h-[3.75rem]">
                   {product.description}
                 </p>
                 <div className="flex items-center justify-between">
@@ -924,8 +776,10 @@ export function ProdutosSection() {
 
       {sharingProduct && ((sharingProduct as any).slug || checkoutSlugs[sharingProduct.id]) && (
         <ShareCheckoutModal
-          product={sharingProduct}
-          slug={(sharingProduct as any).slug || checkoutSlugs[sharingProduct.id]}
+          title={sharingProduct.name}
+          subtitle="Link público de compra"
+          url={`${typeof window !== "undefined" ? window.location.origin : ""}/s/${(sharingProduct as any).slug || checkoutSlugs[sharingProduct.id]}`}
+          shareMessage={`Olha esse produto: ${sharingProduct.name}`}
           onClose={() => setSharingProduct(null)}
         />
       )}

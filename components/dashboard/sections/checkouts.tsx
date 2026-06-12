@@ -1,26 +1,34 @@
 "use client"
 
-import { useState, useEffect, useMemo } from "react"
+import { useState, useEffect, useMemo, useCallback, useRef } from "react"
+import { useRouter, useSearchParams } from "next/navigation"
 import { api } from "@/lib/api"
 import { toast } from "sonner"
 import {
   ShoppingCart, Loader2, ExternalLink, ArrowLeft, Plus,
   Layout, Type, Palette, Image as ImageIcon, Layers,
   Save, RotateCcw, Globe, Sparkles, Eye, X, Share2, Copy, Check,
-  MessageCircle, Twitter, Send, Facebook, Settings, PenSquare,
+  Settings, PenSquare, CheckCircle2, AlertCircle, ChevronRight, Bookmark,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
+import { formatCurrency } from "@/lib/format-currency"
 import { ImageUploadField } from "@/components/ui/image-upload-field"
 import { BlockEditorPanel } from "@/components/dashboard/block-editor"
 import { CheckoutPreview } from "@/components/dashboard/checkout-preview"
 import { ColorPicker } from "@/components/dashboard/color-picker"
 import { TemplatePicker } from "@/components/dashboard/template-picker"
+import { ShareCheckoutModal } from "@/components/dashboard/share-checkout-modal"
 import {
   CHECKOUT_TEMPLATES, DEFAULT_TEMPLATE_ID,
-  getTemplate,
+  getTemplate, type CheckoutTemplate,
 } from "@/components/dashboard/checkout-templates"
 import { type Block } from "@/components/dashboard/checkout-blocks"
+import {
+  type SavedCheckoutTemplate,
+  savedTemplateToCheckoutTemplate,
+  getTemplateShareUrl,
+} from "@/lib/saved-checkout-template"
+import { CHECKOUT_FONT_OPTIONS, resolveCheckoutFont } from "@/lib/checkout-fonts"
 
 const LAYOUTS = [
   { value: "classic", label: "Clássico" },
@@ -28,7 +36,7 @@ const LAYOUTS = [
   { value: "minimal", label: "Minimal" },
 ] as const
 
-const FONTS = ["Inter", "Poppins", "Roboto", "Montserrat", "Open Sans", "Lato"] as const
+const FONTS = CHECKOUT_FONT_OPTIONS
 
 interface Product {
   id: string
@@ -58,10 +66,20 @@ interface Checkout {
   id: string
   name: string
   slug: string
+  logoUrl?: string | null
   active: boolean
   isDefault: boolean
   products: Product[]
 }
+
+const EDITOR_STEPS = [
+  { id: "appearance", label: "Aparência", icon: Palette },
+  { id: "content", label: "Conteúdo", icon: Layers },
+  { id: "review", label: "Revisar", icon: Eye },
+] as const
+
+type EditorStep = (typeof EDITOR_STEPS)[number]["id"]
+type SaveStatus = "idle" | "saving" | "saved" | "error"
 
 const DEFAULT_THEME: Omit<CheckoutTheme, "id"> = {
   layout: "classic",
@@ -86,20 +104,52 @@ function slugify(text: string) {
     .slice(0, 60) || "produto"
 }
 
-function ShareCheckoutModal({ product, onClose }: { product: Product; onClose: () => void }) {
-  const [copied, setCopied] = useState(false)
-  const url = typeof window !== "undefined"
-    ? `${window.location.origin}/s/${product.slug}`
-    : `/s/${product.slug}`
-  const message = encodeURIComponent(`Olha esse produto: ${product.name}`)
+function resolveTemplate(id: string, saved: CheckoutTemplate[]): CheckoutTemplate | undefined {
+  if (id.startsWith("saved-")) return saved.find((t) => t.id === id)
+  return getTemplate(id)
+}
 
-  const copy = async () => {
+function SaveTemplateDialog({
+  open, onClose, themeForm, onSaved,
+}: {
+  open: boolean
+  onClose: () => void
+  themeForm: CheckoutTheme
+  onSaved: (template: SavedCheckoutTemplate) => void
+}) {
+  const [name, setName] = useState("")
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    if (open) setName("")
+  }, [open])
+
+  if (!open) return null
+
+  const handleSave = async () => {
+    if (!name.trim()) return
+    setSaving(true)
     try {
-      await navigator.clipboard.writeText(url)
-      setCopied(true)
-      setTimeout(() => setCopied(false), 2000)
-    } catch {
-      toast.error("Não foi possível copiar")
+      const res = await api.post<SavedCheckoutTemplate>("/checkout-templates", {
+        name: name.trim(),
+        layout: themeForm.layout,
+        fontFamily: themeForm.fontFamily,
+        primaryColor: themeForm.primaryColor,
+        backgroundColor: themeForm.backgroundColor,
+        textColor: themeForm.textColor,
+        buttonColor: themeForm.buttonColor,
+        buttonText: themeForm.buttonText,
+        logoUrl: themeForm.logoUrl,
+        bannerUrl: themeForm.bannerUrl,
+        blocks: themeForm.blocks || [],
+      })
+      toast.success("Modelo salvo nos seus modelos!")
+      onSaved(res)
+      onClose()
+    } catch (err: unknown) {
+      toast.error((err as { message?: string })?.message || "Erro ao salvar modelo")
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -111,58 +161,103 @@ function ShareCheckoutModal({ product, onClose }: { product: Product; onClose: (
       >
         <div className="flex items-center justify-between p-5 border-b border-border">
           <div className="flex items-center gap-2">
-            <Share2 className="w-4 h-4 text-accent" />
-            <h2 className="text-base font-semibold text-foreground">Compartilhar checkout</h2>
+            <Bookmark className="w-4 h-4 text-primary" />
+            <h2 className="text-base font-semibold text-foreground">Salvar meu modelo</h2>
           </div>
-          <button onClick={onClose} className="w-8 h-8 rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary">
+          <button type="button" onClick={onClose} className="w-8 h-8 rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary">
             <X className="w-4 h-4" />
           </button>
         </div>
         <div className="p-5 space-y-4">
+          <p className="text-sm text-muted-foreground">
+            Dê um nome para reutilizar este layout em outros produtos sem personalizar tudo de novo.
+          </p>
           <div>
-            <p className="text-xs font-medium text-foreground mb-1.5">{product.name}</p>
-            <div className="flex items-center gap-2">
-              <div className="flex-1 h-10 px-3 rounded-lg bg-secondary/50 border border-border text-sm text-foreground flex items-center font-mono truncate">
-                {url}
-              </div>
-              <Button onClick={copy} size="sm" className="h-10 px-3">
-                {copied ? <><Check className="w-4 h-4" /> Copiado</> : <><Copy className="w-4 h-4" /> Copiar</>}
-              </Button>
-            </div>
+            <label className="text-xs font-medium text-foreground mb-1.5 block">Nome do modelo</label>
+            <input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && void handleSave()}
+              className="w-full h-10 px-3 rounded-lg bg-secondary/50 border border-border text-sm text-foreground focus:outline-none focus:border-primary"
+              placeholder="Ex: Checkout curso premium"
+              autoFocus
+            />
           </div>
-          <div>
-            <p className="text-xs text-muted-foreground mb-2">Compartilhar via</p>
-            <div className="grid grid-cols-2 gap-2">
-              <a
-                href={`https://wa.me/?text=${message}%20${encodeURIComponent(url)}`}
-                target="_blank" rel="noopener noreferrer"
-                className="h-10 px-3 rounded-lg bg-[#25D366] text-white text-sm font-medium hover:opacity-90 transition-opacity flex items-center justify-center gap-2"
-              >
-                <MessageCircle className="w-4 h-4" /> WhatsApp
-              </a>
-              <a
-                href={`https://t.me/share/url?url=${encodeURIComponent(url)}&text=${message}`}
-                target="_blank" rel="noopener noreferrer"
-                className="h-10 px-3 rounded-lg bg-[#0088cc] text-white text-sm font-medium hover:opacity-90 transition-opacity flex items-center justify-center gap-2"
-              >
-                <Send className="w-4 h-4" /> Telegram
-              </a>
-              <a
-                href={`https://twitter.com/intent/tweet?text=${message}&url=${encodeURIComponent(url)}`}
-                target="_blank" rel="noopener noreferrer"
-                className="h-10 px-3 rounded-lg bg-black text-white text-sm font-medium hover:opacity-90 transition-opacity flex items-center justify-center gap-2"
-              >
-                <Twitter className="w-4 h-4" /> X / Twitter
-              </a>
-              <a
-                href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`}
-                target="_blank" rel="noopener noreferrer"
-                className="h-10 px-3 rounded-lg bg-[#1877F2] text-white text-sm font-medium hover:opacity-90 transition-opacity flex items-center justify-center gap-2"
-              >
-                <Facebook className="w-4 h-4" /> Facebook
-              </a>
-            </div>
+        </div>
+        <div className="p-5 border-t border-border flex gap-2">
+          <Button variant="outline" onClick={onClose} className="flex-1">Cancelar</Button>
+          <Button onClick={() => void handleSave()} disabled={saving || !name.trim()} className="flex-1">
+            {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+            Salvar
+          </Button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function ImportTemplateDialog({
+  template, onClose, onSaved,
+}: {
+  template: SavedCheckoutTemplate
+  onClose: () => void
+  onSaved: () => void
+}) {
+  const [saving, setSaving] = useState(false)
+
+  const handleImport = async () => {
+    setSaving(true)
+    try {
+      await api.post("/checkout-templates", {
+        name: template.name,
+        layout: template.layout,
+        fontFamily: template.fontFamily,
+        primaryColor: template.primaryColor,
+        backgroundColor: template.backgroundColor,
+        textColor: template.textColor,
+        buttonColor: template.buttonColor,
+        buttonText: template.buttonText,
+        logoUrl: template.logoUrl,
+        bannerUrl: template.bannerUrl,
+        blocks: template.blocks,
+      })
+      toast.success("Modelo adicionado aos seus modelos!")
+      onSaved()
+      onClose()
+    } catch (err: unknown) {
+      toast.error((err as { message?: string })?.message || "Erro ao importar modelo")
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4" onClick={onClose}>
+      <div
+        className="bg-card border border-border rounded-2xl w-full max-w-md shadow-2xl overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between p-5 border-b border-border">
+          <div className="flex items-center gap-2">
+            <Sparkles className="w-4 h-4 text-primary" />
+            <h2 className="text-base font-semibold text-foreground">Modelo compartilhado</h2>
           </div>
+          <button type="button" onClick={onClose} className="w-8 h-8 rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+        <div className="p-5 space-y-4">
+          <p className="text-sm text-foreground font-medium">{template.name}</p>
+          <p className="text-sm text-muted-foreground">
+            Alguém compartilhou este modelo de checkout com você. Deseja salvá-lo na sua conta para usar nos seus produtos?
+          </p>
+        </div>
+        <div className="p-5 border-t border-border flex gap-2">
+          <Button variant="outline" onClick={onClose} className="flex-1">Agora não</Button>
+          <Button onClick={() => void handleImport()} disabled={saving} className="flex-1">
+            {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Bookmark className="w-4 h-4" />}
+            Salvar nos meus modelos
+          </Button>
         </div>
       </div>
     </div>
@@ -191,16 +286,22 @@ function StoreSettingsDialog({ checkout, open, onClose, onSaved }: {
   checkout: Checkout; open: boolean; onClose: () => void; onSaved: () => void
 }) {
   const [name, setName] = useState(checkout.name)
+  const [logoUrl, setLogoUrl] = useState<string | null>(checkout.logoUrl ?? null)
   const [saving, setSaving] = useState(false)
 
-  useEffect(() => { if (open) setName(checkout.name) }, [open, checkout.name])
+  useEffect(() => {
+    if (open) {
+      setName(checkout.name)
+      setLogoUrl(checkout.logoUrl ?? null)
+    }
+  }, [open, checkout.name, checkout.logoUrl])
 
   if (!open) return null
 
   const handleSave = async () => {
     setSaving(true)
     try {
-      await api.patch(`/checkouts/${checkout.id}`, { name })
+      await api.patch(`/checkouts/${checkout.id}`, { name, logoUrl })
       toast.success("Configurações salvas")
       onSaved()
       onClose()
@@ -233,8 +334,19 @@ function StoreSettingsDialog({ checkout, open, onClose, onSaved }: {
               placeholder="Minha loja"
             />
             <p className="text-xs text-muted-foreground mt-1.5">
-              Este nome aparece no painel. A loja é sua e não pode ser removida.
+              Este nome aparece no painel. A logo será usada em todos os checkouts dos seus produtos.
             </p>
+          </div>
+          <div>
+            <label className="text-xs font-medium text-foreground mb-1.5 block">Logo da loja</label>
+            <ImageUploadField
+              value={logoUrl}
+              onChange={setLogoUrl}
+              prefix="store-logo"
+              aspectRatio="auto"
+              maxSizeMB={2}
+              placeholder="Arraste a logo da sua loja"
+            />
           </div>
           <div className="p-3 rounded-lg bg-accent/5 border border-accent/20">
             <p className="text-xs text-foreground flex items-center gap-1.5">
@@ -256,8 +368,9 @@ function StoreSettingsDialog({ checkout, open, onClose, onSaved }: {
 }
 
 function ProductCheckoutCard({
-  product, onEdit, onShare,
-}: { product: Product; onEdit: () => void; onShare: () => void }) {
+  product, storeLogoUrl, onEdit, onShare,
+}: { product: Product; storeLogoUrl?: string | null; onEdit: () => void; onShare: () => void }) {
+  const [copied, setCopied] = useState(false)
   const theme = product.checkoutTheme
   const t: CheckoutTheme = (theme as CheckoutTheme) ?? { id: "", ...DEFAULT_THEME, blocks: [] }
   const blocks = Array.isArray(t.blocks) ? t.blocks : []
@@ -269,42 +382,64 @@ function ProductCheckoutCard({
     textColor: t.textColor,
     buttonColor: t.buttonColor,
     buttonText: t.buttonText,
-    logoUrl: t.logoUrl,
+    logoUrl: t.logoUrl || storeLogoUrl || null,
     bannerUrl: t.bannerUrl,
   }
-  const isReady = !!theme
-  const layoutLabel = LAYOUTS.find((l) => l.value === t.layout)?.label || t.layout
+  const isReady = !!theme && (blocks.length > 0)
+  const url = typeof window !== "undefined" ? `${window.location.origin}/s/${product.slug}` : `/s/${product.slug}`
+
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(url)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      toast.error("Não foi possível copiar")
+    }
+  }
 
   return (
-    <div className="flex items-center gap-3 p-2 rounded-lg hover:bg-secondary/50 transition-colors group">
-      <div className="w-12 h-12 rounded-md border border-border bg-secondary/30 shrink-0 overflow-hidden">
-        <CheckoutPreview theme={safeTheme} product={product} blocks={blocks} />
+    <div className="flex flex-col rounded-xl border border-border bg-card overflow-hidden hover:border-accent/40 transition-colors">
+      <div className="h-28 border-b border-border bg-secondary/20 overflow-hidden">
+        <CheckoutPreview theme={safeTheme} product={product} blocks={blocks.slice(0, 4)} />
       </div>
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-2">
-          <p className="text-sm font-medium text-foreground truncate">{product.name}</p>
-          {isReady ? (
-            <span className="text-[10px] text-accent shrink-0">configurado</span>
-          ) : (
-            <span className="text-[10px] text-muted-foreground shrink-0">padrão</span>
-          )}
+      <div className="p-4 space-y-3 flex-1 flex flex-col">
+        <div>
+          <div className="flex items-start justify-between gap-2">
+            <p className="text-sm font-semibold text-foreground line-clamp-2">{product.name}</p>
+            {isReady ? (
+              <span className="shrink-0 inline-flex items-center gap-1 text-[10px] font-medium text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full">
+                <CheckCircle2 className="w-3 h-3" /> Pronto
+              </span>
+            ) : (
+              <span className="shrink-0 inline-flex items-center gap-1 text-[10px] font-medium text-amber-600 dark:text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-full">
+                <AlertCircle className="w-3 h-3" /> Configurar
+              </span>
+            )}
+          </div>
+          <p className="text-lg font-bold text-foreground mt-1">{formatCurrency(product.price)}</p>
         </div>
-        <p className="text-xs text-muted-foreground truncate mt-0.5">
-          /s/{product.slug}
-        </p>
-      </div>
-      <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-        <Button onClick={onEdit} size="sm" variant="ghost" className="h-7 px-2 text-xs">
-          Editar
-        </Button>
-        <Button onClick={onShare} size="sm" variant="ghost" className="h-7 w-7 p-0" title="Compartilhar">
-          <Share2 className="w-3 h-3" />
-        </Button>
-        <Button asChild size="sm" variant="ghost" className="h-7 w-7 p-0" title="Abrir">
-          <a href={`/s/${product.slug}`} target="_blank" rel="noopener noreferrer">
-            <ExternalLink className="w-3 h-3" />
-          </a>
-        </Button>
+        <div className="flex items-center gap-1.5">
+          <code className="flex-1 text-[10px] font-mono text-muted-foreground truncate bg-secondary/50 px-2 py-1.5 rounded-md">
+            /s/{product.slug}
+          </code>
+          <Button variant="ghost" size="icon" className="h-7 w-7 shrink-0" onClick={copyLink} title="Copiar link">
+            {copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+          </Button>
+        </div>
+        <div className="flex gap-2 mt-auto pt-1">
+          <Button onClick={onEdit} size="sm" className="flex-1 h-8 text-xs">
+            <PenSquare className="w-3.5 h-3.5" /> Personalizar
+          </Button>
+          <Button onClick={onShare} size="sm" variant="outline" className="h-8 w-8 p-0" title="Compartilhar">
+            <Share2 className="w-3.5 h-3.5" />
+          </Button>
+          <Button asChild size="sm" variant="outline" className="h-8 w-8 p-0" title="Abrir">
+            <a href={`/s/${product.slug}`} target="_blank" rel="noopener noreferrer">
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+          </Button>
+        </div>
       </div>
     </div>
   )
@@ -327,6 +462,7 @@ function AppearanceTab({
           {LAYOUTS.map((l) => (
             <button
               key={l.value}
+              type="button"
               onClick={() => setThemeForm({ ...themeForm, layout: l.value })}
               className={`p-3 rounded-xl border-2 text-left transition-all ${
                 themeForm.layout === l.value
@@ -334,17 +470,33 @@ function AppearanceTab({
                   : "border-border hover:border-accent/30"
               }`}
             >
-              <div
-                className="w-full h-12 rounded-md mb-2"
-                style={{
-                  background: l.value === "classic"
-                    ? "linear-gradient(to right, #f1f5f9 50%, transparent 50%)"
-                    : l.value === "modern"
-                    ? "linear-gradient(180deg, transparent 50%, #f1f5f9 50%)"
-                    : "#f8fafc",
-                }}
-              />
+              <div className="w-full h-14 rounded-md mb-2 overflow-hidden border border-border/60 bg-muted/30 relative">
+                {l.value === "classic" && (
+                  <div className="absolute left-0 top-0 bottom-0 w-1 bg-accent rounded-l" />
+                )}
+                {l.value === "modern" && (
+                  <div className="absolute inset-x-2 top-2 h-3 rounded bg-accent/30 mx-auto max-w-[60%]" />
+                )}
+                {l.value === "minimal" && (
+                  <div className="absolute inset-x-4 top-3 space-y-1">
+                    <div className="h-1 rounded bg-foreground/20 w-full" />
+                    <div className="h-1 rounded bg-foreground/10 w-2/3" />
+                  </div>
+                )}
+                {l.value === "classic" && (
+                  <div className="absolute inset-y-2 left-3 right-2 space-y-1 pl-1">
+                    <div className="h-1.5 rounded bg-foreground/15 w-3/4" />
+                    <div className="h-4 rounded border border-foreground/10 bg-background/50 mt-1" />
+                  </div>
+                )}
+                {l.value === "modern" && (
+                  <div className="absolute inset-x-3 bottom-2 h-5 rounded-lg bg-accent/20 shadow-sm" />
+                )}
+              </div>
               <p className="text-xs font-medium text-foreground">{l.label}</p>
+              <p className="text-[10px] text-muted-foreground mt-0.5">
+                {l.value === "classic" ? "Bordas e estrutura" : l.value === "modern" ? "Centralizado" : "Compacto"}
+              </p>
             </button>
           ))}
         </div>
@@ -365,7 +517,7 @@ function AppearanceTab({
                   ? "border-accent bg-accent/5"
                   : "border-border hover:border-accent/30"
               }`}
-              style={{ fontFamily: f }}
+              style={{ fontFamily: resolveCheckoutFont(f) }}
             >
               {f}
             </button>
@@ -431,8 +583,15 @@ function AppearanceTab({
 }
 
 function ProductCheckoutEditor({
-  product, onBack, onSaved,
-}: { product: Product; onBack: () => void; onSaved: () => void }) {
+  product, storeLogoUrl, savedTemplates, onBack, onSaved, onTemplatesChange,
+}: {
+  product: Product
+  storeLogoUrl?: string | null
+  savedTemplates: CheckoutTemplate[]
+  onBack: () => void
+  onSaved: () => void
+  onTemplatesChange: () => void
+}) {
   const initial = useMemo(() => {
     const t = product.checkoutTheme
     return {
@@ -452,48 +611,77 @@ function ProductCheckoutEditor({
 
   const [themeForm, setThemeForm] = useState<CheckoutTheme>(initial)
   const [savedTheme, setSavedTheme] = useState<CheckoutTheme>(initial)
-  const [saving, setSaving] = useState(false)
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle")
+  const [editorStep, setEditorStep] = useState<EditorStep>("appearance")
   const [showTemplatePicker, setShowTemplatePicker] = useState(false)
+  const [pendingTemplateId, setPendingTemplateId] = useState<string | null>(null)
+  const [showSaveTemplate, setShowSaveTemplate] = useState(false)
+  const [sharingTemplate, setSharingTemplate] = useState<SavedCheckoutTemplate | null>(null)
+  const saveInFlight = useRef(false)
 
   const dirty = JSON.stringify(themeForm) !== JSON.stringify(savedTheme)
 
-  const save = async () => {
-    setSaving(true)
+  const buildBody = useCallback((form: CheckoutTheme) => ({
+    layout: form.layout,
+    fontFamily: form.fontFamily,
+    primaryColor: form.primaryColor,
+    backgroundColor: form.backgroundColor,
+    textColor: form.textColor,
+    buttonColor: form.buttonColor,
+    buttonText: form.buttonText,
+    logoUrl: form.logoUrl,
+    bannerUrl: form.bannerUrl,
+    blocks: form.blocks || [],
+  }), [])
+
+  const save = useCallback(async (form: CheckoutTheme = themeForm, silent = false) => {
+    if (saveInFlight.current) return
+    saveInFlight.current = true
+    setSaveStatus("saving")
     try {
-      const body: Record<string, unknown> = {
-        layout: themeForm.layout,
-        fontFamily: themeForm.fontFamily,
-        primaryColor: themeForm.primaryColor,
-        backgroundColor: themeForm.backgroundColor,
-        textColor: themeForm.textColor,
-        buttonColor: themeForm.buttonColor,
-        buttonText: themeForm.buttonText,
-        logoUrl: themeForm.logoUrl,
-        bannerUrl: themeForm.bannerUrl,
-        blocks: themeForm.blocks || [],
-      }
-      await api.patch(`/checkout-themes/${product.id}`, body)
-      setSavedTheme(themeForm)
-      toast.success("Salvo")
+      await api.patch(`/checkout-themes/${product.id}`, buildBody(form))
+      setSavedTheme(form)
+      setSaveStatus("saved")
+      if (!silent) toast.success("Salvo")
       onSaved()
     } catch (err: unknown) {
+      setSaveStatus("error")
       toast.error((err as { message?: string })?.message || "Erro ao salvar")
     } finally {
-      setSaving(false)
+      saveInFlight.current = false
     }
-  }
+  }, [themeForm, product.id, buildBody, onSaved])
+
+  useEffect(() => {
+    if (!dirty) return
+    const timer = setTimeout(() => { void save(themeForm, true) }, 1500)
+    return () => clearTimeout(timer)
+  }, [themeForm, dirty, save])
 
   const reset = () => setThemeForm(savedTheme)
 
-  const applyTemplate = (templateId: string) => {
-    const t = getTemplate(templateId)
+  const confirmApplyTemplate = () => {
+    if (!pendingTemplateId) return
+    const t = resolveTemplate(pendingTemplateId, savedTemplates)
     if (!t) return
     setThemeForm({
       ...themeForm,
       ...t.theme,
       blocks: t.blocks(product.name, product.description),
     })
+    setPendingTemplateId(null)
     setShowTemplatePicker(false)
+    toast.success("Modelo aplicado")
+  }
+
+  const handleDeleteSavedTemplate = async (id: string) => {
+    try {
+      await api.delete(`/checkout-templates/${id}`)
+      toast.success("Modelo removido")
+      onTemplatesChange()
+    } catch (err: unknown) {
+      toast.error((err as { message?: string })?.message || "Erro ao remover modelo")
+    }
   }
 
   const previewTheme = {
@@ -504,9 +692,16 @@ function ProductCheckoutEditor({
     textColor: themeForm.textColor,
     buttonColor: themeForm.buttonColor,
     buttonText: themeForm.buttonText,
-    logoUrl: themeForm.logoUrl,
+    logoUrl: themeForm.logoUrl || storeLogoUrl || null,
     bannerUrl: themeForm.bannerUrl,
   }
+
+  const saveStatusLabel = {
+    idle: dirty ? "Alterações pendentes…" : "",
+    saving: "Salvando…",
+    saved: "Salvo automaticamente",
+    error: "Erro ao salvar",
+  }[saveStatus]
 
   if (showTemplatePicker) {
     return (
@@ -518,36 +713,63 @@ function ProductCheckoutEditor({
           <div>
             <h2 className="text-lg font-semibold text-foreground">Trocar modelo</h2>
             <p className="text-sm text-muted-foreground">
-              Substitui o conteúdo atual pelo modelo escolhido
+              Escolha um ponto de partida — você pode editar tudo depois
             </p>
           </div>
         </div>
         <div className="rounded-xl border border-border bg-card p-5">
           <TemplatePicker
             templates={CHECKOUT_TEMPLATES}
+            savedTemplates={savedTemplates}
             selectedId={DEFAULT_TEMPLATE_ID}
-            onSelect={applyTemplate}
+            onSelect={(id) => setPendingTemplateId(id)}
+            onDeleteSaved={handleDeleteSavedTemplate}
+            productName={product.name}
+            productDescription={product.description}
           />
         </div>
+        {pendingTemplateId && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+            <div className="bg-card border border-border rounded-2xl w-full max-w-md p-6 shadow-2xl space-y-4">
+              <h3 className="text-base font-semibold text-foreground">Substituir conteúdo?</h3>
+              <p className="text-sm text-muted-foreground">
+                O modelo escolhido vai substituir os blocos e a aparência atuais desta página de venda.
+              </p>
+              <div className="flex gap-2">
+                <Button variant="outline" className="flex-1" onClick={() => setPendingTemplateId(null)}>Cancelar</Button>
+                <Button className="flex-1" onClick={confirmApplyTemplate}>Aplicar modelo</Button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     )
   }
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-3 flex-wrap">
         <Button variant="outline" size="icon" onClick={onBack}>
           <ArrowLeft className="w-4 h-4" />
         </Button>
         <div className="flex-1 min-w-0">
-          <h2 className="text-base font-semibold text-foreground truncate">{product.name}</h2>
+          <h2 className="text-base font-semibold text-foreground truncate">Sua página de venda</h2>
           <p className="text-xs text-muted-foreground flex items-center gap-1">
             <Globe className="w-3 h-3" />
-            /s/{product.slug}
+            {product.name} · /s/{product.slug}
           </p>
         </div>
+        {saveStatusLabel && (
+          <span className={`text-xs ${saveStatus === "error" ? "text-destructive" : "text-muted-foreground"}`}>
+            {saveStatus === "saving" && <Loader2 className="w-3 h-3 inline animate-spin mr-1" />}
+            {saveStatusLabel}
+          </span>
+        )}
         <Button variant="outline" size="sm" onClick={() => setShowTemplatePicker(true)}>
           <Sparkles className="w-3.5 h-3.5" /> Modelo
+        </Button>
+        <Button variant="outline" size="sm" onClick={() => setShowSaveTemplate(true)}>
+          <Bookmark className="w-3.5 h-3.5" /> Salvar modelo
         </Button>
         <Button variant="outline" size="sm" asChild>
           <a
@@ -555,30 +777,43 @@ function ProductCheckoutEditor({
             target="_blank"
             rel="noopener noreferrer"
           >
-            <ExternalLink className="w-3.5 h-3.5" /> Abrir
+            <ExternalLink className="w-3.5 h-3.5" /> Testar
           </a>
         </Button>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-[1fr_380px] gap-4">
-        <Tabs defaultValue="content" className="space-y-4">
-          <TabsList>
-            <TabsTrigger value="content">
-              <Layers className="w-3.5 h-3.5" /> Conteúdo
-            </TabsTrigger>
-            <TabsTrigger value="appearance">
-              <Palette className="w-3.5 h-3.5" /> Aparência
-            </TabsTrigger>
-          </TabsList>
+      <div className="flex items-center gap-1 p-1 rounded-xl bg-secondary/50 border border-border w-fit">
+        {EDITOR_STEPS.map((step, i) => {
+          const Icon = step.icon
+          const active = editorStep === step.id
+          return (
+            <button
+              key={step.id}
+              type="button"
+              onClick={() => setEditorStep(step.id)}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                active ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <Icon className="w-3.5 h-3.5" />
+              {step.label}
+              {i < EDITOR_STEPS.length - 1 && !active && <ChevronRight className="w-3 h-3 ml-1 opacity-40" />}
+            </button>
+          )
+        })}
+      </div>
 
-          <TabsContent value="content" className="space-y-3">
+      <div className="grid grid-cols-1 lg:grid-cols-[1fr_380px] gap-4">
+        <div className="space-y-3">
+          {editorStep === "appearance" && (
+            <AppearanceTab themeForm={themeForm} setThemeForm={setThemeForm} />
+          )}
+          {editorStep === "content" && (
             <div className="rounded-xl border border-border bg-card p-5 space-y-3">
               <div className="flex items-center justify-between">
                 <div>
-                  <h3 className="text-sm font-semibold text-foreground">Blocos</h3>
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    Arraste para reordenar
-                  </p>
+                  <h3 className="text-sm font-semibold text-foreground">Como o cliente paga</h3>
+                  <p className="text-xs text-muted-foreground mt-0.5">Arraste para reordenar os blocos</p>
                 </div>
                 <span className="text-xs text-muted-foreground">
                   {themeForm.blocks?.length || 0} bloco{(themeForm.blocks?.length || 0) !== 1 ? "s" : ""}
@@ -590,52 +825,98 @@ function ProductCheckoutEditor({
                 productPrice={product.price}
               />
             </div>
-          </TabsContent>
-
-          <TabsContent value="appearance" className="space-y-3">
-            <AppearanceTab themeForm={themeForm} setThemeForm={setThemeForm} />
-          </TabsContent>
-        </Tabs>
+          )}
+          {editorStep === "review" && (
+            <div className="rounded-xl border border-border bg-card p-5 space-y-4">
+              <h3 className="text-sm font-semibold text-foreground">Tudo pronto?</h3>
+              <p className="text-sm text-muted-foreground">
+                Revise o preview ao lado e teste a página antes de compartilhar com seus clientes.
+              </p>
+              <ul className="text-sm space-y-2 text-muted-foreground">
+                <li className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-500" /> {themeForm.blocks?.length || 0} blocos configurados</li>
+                <li className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-500" /> Layout: {LAYOUTS.find((l) => l.value === themeForm.layout)?.label}</li>
+                <li className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-500" /> Preço: {formatCurrency(product.price)}</li>
+              </ul>
+              <Button asChild className="w-full">
+                <a href={`/s/${product.slug}`} target="_blank" rel="noopener noreferrer">
+                  <ExternalLink className="w-4 h-4" /> Abrir página de venda
+                </a>
+              </Button>
+            </div>
+          )}
+        </div>
 
         <div className="lg:sticky lg:top-4 lg:self-start space-y-2">
           <div className="flex items-center gap-1.5 px-1">
             <Eye className="w-3.5 h-3.5 text-accent" />
             <h3 className="text-xs font-semibold text-foreground">Preview</h3>
           </div>
-          <CheckoutPreview
-            theme={previewTheme}
-            product={product}
-            blocks={themeForm.blocks || []}
-          />
+          <CheckoutPreview theme={previewTheme} product={product} blocks={themeForm.blocks || []} />
         </div>
       </div>
 
       {dirty && (
         <div className="sticky bottom-4 z-10">
-          <div className="flex items-center gap-2 p-3 rounded-xl border border-accent/30 bg-accent/5 backdrop-blur-sm shadow-lg">
-            <div className="w-2 h-2 rounded-full bg-accent animate-pulse" />
-            <p className="text-sm text-foreground flex-1">Alterações não salvas</p>
+          <div className="flex items-center gap-2 p-3 rounded-xl border border-border bg-card/95 backdrop-blur-sm shadow-lg">
+            <p className="text-sm text-foreground flex-1">Alterações pendentes</p>
             <Button variant="outline" size="sm" onClick={reset}>
               <RotateCcw className="w-3.5 h-3.5" /> Descartar
             </Button>
-            <Button size="sm" onClick={save} disabled={saving}>
-              {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
-              Salvar
+            <Button size="sm" onClick={() => void save()} disabled={saveStatus === "saving"}>
+              <Save className="w-3.5 h-3.5" /> Salvar agora
             </Button>
           </div>
         </div>
+      )}
+
+      <SaveTemplateDialog
+        open={showSaveTemplate}
+        onClose={() => setShowSaveTemplate(false)}
+        themeForm={themeForm}
+        onSaved={(saved) => {
+          onTemplatesChange()
+          setSharingTemplate(saved)
+        }}
+      />
+
+      {sharingTemplate && (
+        <ShareCheckoutModal
+          title={sharingTemplate.name}
+          subtitle="Compartilhe este modelo com outras pessoas"
+          url={getTemplateShareUrl(sharingTemplate.shareToken)}
+          shareMessage={`Confira meu modelo de checkout: ${sharingTemplate.name}`}
+          onClose={() => setSharingTemplate(null)}
+        />
       )}
     </div>
   )
 }
 
 export function CheckoutsSection() {
+  const router = useRouter()
+  const searchParams = useSearchParams()
   const [checkout, setCheckout] = useState<Checkout | null>(null)
   const [loading, setLoading] = useState(true)
   const [editingProductId, setEditingProductId] = useState<string | null>(null)
   const [sharingProduct, setSharingProduct] = useState<Product | null>(null)
   const [showSettings, setShowSettings] = useState(false)
   const [showEmptyTemplate, setShowEmptyTemplate] = useState(false)
+  const [savedRaw, setSavedRaw] = useState<SavedCheckoutTemplate[]>([])
+  const [importingTemplate, setImportingTemplate] = useState<SavedCheckoutTemplate | null>(null)
+
+  const savedTemplates = useMemo(
+    () => savedRaw.map(savedTemplateToCheckoutTemplate),
+    [savedRaw],
+  )
+
+  const loadTemplates = async () => {
+    try {
+      const res = await api.get<SavedCheckoutTemplate[]>("/checkout-templates")
+      setSavedRaw(res)
+    } catch {
+      setSavedRaw([])
+    }
+  }
 
   const load = async () => {
     try {
@@ -648,7 +929,26 @@ export function CheckoutsSection() {
     }
   }
 
-  useEffect(() => { load() }, [])
+  useEffect(() => {
+    void load()
+    void loadTemplates()
+  }, [])
+
+  useEffect(() => {
+    const token = searchParams.get("importTemplate")
+    if (!token) return
+    void api.get<SavedCheckoutTemplate>(`/checkout-templates/share/${token}`)
+      .then(setImportingTemplate)
+      .catch(() => toast.error("Modelo não encontrado ou link expirado"))
+  }, [searchParams])
+
+  const closeImport = () => {
+    setImportingTemplate(null)
+    const params = new URLSearchParams(searchParams.toString())
+    params.delete("importTemplate")
+    const qs = params.toString()
+    router.replace(qs ? `/dashboard?${qs}` : "/dashboard?section=checkouts", { scroll: false })
+  }
 
   const editingProduct = checkout?.products.find((p) => p.id === editingProductId)
 
@@ -656,8 +956,11 @@ export function CheckoutsSection() {
     return (
       <ProductCheckoutEditor
         product={editingProduct}
+        storeLogoUrl={checkout?.logoUrl}
+        savedTemplates={savedTemplates}
         onBack={() => setEditingProductId(null)}
         onSaved={load}
+        onTemplatesChange={loadTemplates}
       />
     )
   }
@@ -699,14 +1002,15 @@ export function CheckoutsSection() {
         </div>
       ) : (
         <>
-          <p className="text-xs text-muted-foreground">
-            {products.length} página{products.length !== 1 ? "s" : ""} de checkout
+          <p className="text-sm text-muted-foreground">
+            Cada produto tem sua própria página de venda. Clique em <strong className="text-foreground font-medium">Personalizar</strong> para editar.
           </p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {products.map((p) => (
               <ProductCheckoutCard
                 key={p.id}
                 product={p}
+                storeLogoUrl={checkout?.logoUrl}
                 onEdit={() => setEditingProductId(p.id)}
                 onShare={() => setSharingProduct(p)}
               />
@@ -726,8 +1030,22 @@ export function CheckoutsSection() {
 
       {sharingProduct && (
         <ShareCheckoutModal
-          product={sharingProduct}
+          title={sharingProduct.name}
+          subtitle="Link público de compra"
+          url={typeof window !== "undefined" ? `${window.location.origin}/s/${sharingProduct.slug}` : `/s/${sharingProduct.slug}`}
+          shareMessage={`Olha esse produto: ${sharingProduct.name}`}
           onClose={() => setSharingProduct(null)}
+        />
+      )}
+
+      {importingTemplate && (
+        <ImportTemplateDialog
+          template={importingTemplate}
+          onClose={closeImport}
+          onSaved={() => {
+            void loadTemplates()
+            closeImport()
+          }}
         />
       )}
 

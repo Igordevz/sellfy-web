@@ -297,16 +297,16 @@ export function createBlock(type: BlockType): Block {
     case "order-bump":
       return {
         id, type,
-        title: "Adicione este bônus exclusivo",
-        description: "Uma oferta especial para você que está comprando agora.",
-        price: 27,
-        originalPrice: 97,
+        title: "Oferta adicional",
+        description: "Descreva o bônus ou complemento opcional.",
+        price: 0,
+        originalPrice: 0,
       }
     case "order-summary":
       return {
         id, type,
         showProductImage: true,
-        showDiscount: true,
+        showDiscount: false,
       }
     case "submit":
       return { id, type, text: "Pagar agora", fullWidth: true }

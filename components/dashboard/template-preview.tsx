@@ -1,8 +1,9 @@
 "use client"
 
-import { Check, Star, Zap, Shield, Quote } from "lucide-react"
+import { Check, Star, Zap, Shield, Quote, Lock } from "lucide-react"
 import { type Block, type BenefitsBlock } from "@/components/dashboard/checkout-blocks"
 import { type CheckoutTemplate } from "@/components/dashboard/checkout-templates"
+import { resolveCheckoutFont } from "@/lib/checkout-fonts"
 
 const ICON_MAP: Record<BenefitsBlock["icon"], typeof Check> = {
   check: Check,
@@ -11,15 +12,9 @@ const ICON_MAP: Record<BenefitsBlock["icon"], typeof Check> = {
   shield: Shield,
 }
 
-const FONT_SCALE: Record<string, string> = {
-  Inter: "'Inter', sans-serif",
-  Poppins: "'Poppins', sans-serif",
-  Montserrat: "'Montserrat', sans-serif",
-}
-
 function sizeClass(size: "sm" | "md" | "lg" | "xl", scale: number) {
-  const base = { sm: 12, md: 14, lg: 18, xl: 22 }[size]
-  return Math.max(7, base * scale)
+  const base = { sm: 11, md: 13, lg: 17, xl: 20 }[size]
+  return Math.max(8, base * scale)
 }
 
 function renderMiniBlock(
@@ -27,13 +22,15 @@ function renderMiniBlock(
   productName: string,
   productDescription: string,
   theme: CheckoutTemplate["theme"],
+  preview: CheckoutTemplate["preview"],
   scale: number,
   key: string | number
 ) {
-  const font = FONT_SCALE[theme.fontFamily] || "Inter, sans-serif"
+  const font = resolveCheckoutFont(theme.fontFamily)
   const sw = (size: "sm" | "md" | "lg" | "xl") => sizeClass(size, scale)
   const al = (a: "left" | "center" | "right") =>
     a === "center" ? "center" : a === "right" ? "right" : "left"
+  const btnTextColor = theme.backgroundColor === "#0c0c0c" || theme.backgroundColor === "#0a0a0a" ? "#0c0c0c" : "#ffffff"
 
   switch (block.type) {
     case "heading":
@@ -41,15 +38,16 @@ function renderMiniBlock(
         <div
           key={key}
           style={{
-            textAlign: al(block.align) as any,
+            textAlign: al(block.align) as React.CSSProperties["textAlign"],
             color: theme.textColor,
             fontSize: sw(block.size),
             fontWeight: 700,
-            lineHeight: 1.15,
+            lineHeight: 1.2,
             fontFamily: font,
+            letterSpacing: "-0.02em",
           }}
         >
-          {block.text.replace("{name}", productName || "Nome do Produto")}
+          {block.text.replace("{name}", productName || "Seu Produto")}
         </div>
       )
     case "text":
@@ -57,61 +55,17 @@ function renderMiniBlock(
         <div
           key={key}
           style={{
-            textAlign: al(block.align) as any,
+            textAlign: al(block.align) as React.CSSProperties["textAlign"],
             color: theme.textColor,
-            opacity: 0.75,
-            fontSize: Math.max(6, 8 * scale),
-            lineHeight: 1.3,
+            opacity: 0.65,
+            fontSize: Math.max(7, 9 * scale),
+            lineHeight: 1.4,
             fontFamily: font,
           }}
         >
-          {(block.content || "").replace("{description}", productDescription || "Descrição do produto").slice(0, 80)}
-        </div>
-      )
-    case "image":
-      if (!block.url) return null
-      return (
-        <div
-          key={key}
-          style={{
-            width: "100%",
-            height: Math.max(30, 50 * scale),
-            backgroundColor: theme.primaryColor + "20",
-            borderRadius: block.rounded ? 4 : 0,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            color: theme.primaryColor,
-            fontSize: Math.max(7, 10 * scale),
-          }}
-        >
-          Imagem
-        </div>
-      )
-    case "button":
-      return (
-        <div
-          key={key}
-          style={{
-            display: "flex",
-            justifyContent: "center",
-          }}
-        >
-          <div
-            style={{
-              backgroundColor: theme.buttonColor,
-              color: "#ffffff",
-              fontSize: Math.max(7, 9 * scale),
-              fontWeight: 600,
-              padding: `${Math.max(4, 6 * scale)}px ${Math.max(8, 14 * scale)}px`,
-              borderRadius: 4,
-              fontFamily: font,
-              width: block.fullWidth ? "100%" : "auto",
-              textAlign: "center",
-            }}
-          >
-            {block.text}
-          </div>
+          {(block.content || "")
+            .replace("{description}", productDescription || "Descrição do produto")
+            .slice(0, 90)}
         </div>
       )
     case "divider":
@@ -121,46 +75,41 @@ function renderMiniBlock(
           style={{
             width: "100%",
             border: "none",
-            borderTop: `1px ${block.style} ${theme.textColor}30`,
+            borderTop: `1px ${block.style} ${theme.textColor}18`,
             margin: 0,
           }}
         />
       )
     case "spacer":
-      return <div key={key} style={{ height: Math.max(2, block.height * scale * 0.15) }} />
+      return <div key={key} style={{ height: Math.max(3, block.height * scale * 0.12) }} />
     case "benefits": {
       const Icon = ICON_MAP[block.icon]
       return (
-        <div key={key} style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+        <div
+          key={key}
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            gap: 4,
+            padding: Math.max(4, 6 * scale),
+            borderRadius: 6,
+            backgroundColor: preview.accent || theme.primaryColor + "08",
+          }}
+        >
           {block.items.slice(0, 3).map((item, i) => (
             <div
               key={i}
               style={{
                 display: "flex",
                 alignItems: "center",
-                gap: 4,
+                gap: 5,
                 color: theme.textColor,
-                fontSize: Math.max(6, 7.5 * scale),
+                fontSize: Math.max(6, 8 * scale),
                 fontFamily: font,
               }}
             >
-              <span
-                style={{
-                  width: Math.max(8, 10 * scale),
-                  height: Math.max(8, 10 * scale),
-                  borderRadius: "50%",
-                  backgroundColor: theme.primaryColor + "25",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  flexShrink: 0,
-                }}
-              >
-                <Icon style={{ width: Math.max(5, 6 * scale), height: Math.max(5, 6 * scale), color: theme.primaryColor }} />
-              </span>
-              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                {item}
-              </span>
+              <Icon style={{ width: Math.max(6, 8 * scale), height: Math.max(6, 8 * scale), color: theme.primaryColor, flexShrink: 0 }} />
+              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{item}</span>
             </div>
           ))}
         </div>
@@ -171,271 +120,96 @@ function renderMiniBlock(
         <div
           key={key}
           style={{
-            border: `1px solid ${theme.textColor}20`,
-            backgroundColor: theme.textColor + "08",
-            borderRadius: 4,
-            padding: Math.max(4, 6 * scale),
-            display: "flex",
-            flexDirection: "column",
-            gap: 2,
+            border: `1px solid ${theme.textColor}12`,
+            backgroundColor: preview.accent || theme.textColor + "06",
+            borderRadius: 8,
+            padding: Math.max(5, 8 * scale),
           }}
         >
-          <Quote
-            style={{
-              width: Math.max(6, 8 * scale),
-              height: Math.max(6, 8 * scale),
-              color: theme.primaryColor,
-            }}
-          />
-          <div
-            style={{
-              color: theme.textColor,
-              fontSize: Math.max(6, 7 * scale),
-              fontStyle: "italic",
-              lineHeight: 1.3,
-              fontFamily: font,
-              overflow: "hidden",
-              display: "-webkit-box",
-              WebkitLineClamp: 2,
-              WebkitBoxOrient: "vertical",
-            }}
-          >
-            "{block.text}"
-          </div>
-          <div
-            style={{
-              color: theme.textColor,
-              fontSize: Math.max(5, 6 * scale),
-              fontWeight: 600,
-              fontFamily: font,
-            }}
-          >
-            {block.author}
+          <Quote style={{ width: Math.max(7, 9 * scale), height: Math.max(7, 9 * scale), color: theme.primaryColor, marginBottom: 3 }} />
+          <div style={{ color: theme.textColor, fontSize: Math.max(6, 7.5 * scale), fontStyle: "italic", lineHeight: 1.35, fontFamily: font }}>
+            "{block.text.slice(0, 60)}"
           </div>
         </div>
       )
-    case "countdown":
+    case "order-summary":
       return (
         <div
           key={key}
           style={{
-            display: "flex",
-            justifyContent: "center",
-            gap: 3,
-          }}
-        >
-          {["00", "00", "00"].map((v, i) => (
-            <div
-              key={i}
-              style={{
-                backgroundColor: theme.textColor + "15",
-                borderRadius: 3,
-                padding: `${Math.max(2, 3 * scale)}px ${Math.max(4, 6 * scale)}px`,
-                textAlign: "center",
-                minWidth: Math.max(14, 18 * scale),
-              }}
-            >
-              <div
-                style={{
-                  color: theme.textColor,
-                  fontSize: Math.max(8, 10 * scale),
-                  fontWeight: 700,
-                  fontFamily: font,
-                }}
-              >
-                {v}
-              </div>
-            </div>
-          ))}
-        </div>
-      )
-    case "price":
-      return (
-        <div
-          key={key}
-          style={{
-            display: "flex",
-            justifyContent: "center",
-            alignItems: "baseline",
-            gap: 4,
-          }}
-        >
-          {block.showOriginal && (
-            <div
-              style={{
-                color: theme.textColor,
-                opacity: 0.4,
-                textDecoration: "line-through",
-                fontSize: Math.max(7, 9 * scale),
-                fontFamily: font,
-              }}
-            >
-              R$ XX
-            </div>
-          )}
-          <div
-            style={{
-              color: theme.primaryColor,
-              fontSize: Math.max(12, 16 * scale),
-              fontWeight: 700,
-              fontFamily: font,
-            }}
-          >
-            R$ 99
-          </div>
-        </div>
-      )
-    case "order-summary": {
-      return (
-        <div
-          key={key}
-          style={{
-            border: `1px solid ${theme.textColor}25`,
-            borderRadius: 4,
-            padding: Math.max(3, 5 * scale),
+            border: `1px solid ${theme.textColor}15`,
+            borderRadius: 8,
+            padding: Math.max(5, 8 * scale),
             display: "flex",
             alignItems: "center",
-            gap: Math.max(3, 5 * scale),
+            gap: Math.max(4, 6 * scale),
+            backgroundColor: preview.accent || "transparent",
           }}
         >
-          <div
-            style={{
-              width: Math.max(14, 22 * scale),
-              height: Math.max(14, 22 * scale),
-              borderRadius: 3,
-              backgroundColor: theme.primaryColor + "20",
-            }}
-          />
-          <div
-            style={{
-              flex: 1,
-              height: Math.max(4, 7 * scale),
-              backgroundColor: theme.textColor,
-              borderRadius: 2,
-              opacity: 0.7,
-            }}
-          />
-          <div
-            style={{
-              width: Math.max(14, 22 * scale),
-              height: Math.max(4, 7 * scale),
-              backgroundColor: theme.primaryColor,
-              borderRadius: 2,
-            }}
-          />
+          <div style={{ width: Math.max(18, 28 * scale), height: Math.max(18, 28 * scale), borderRadius: 6, backgroundColor: theme.primaryColor + "18" }} />
+          <div style={{ flex: 1 }}>
+            <div style={{ height: Math.max(4, 6 * scale), width: "70%", backgroundColor: theme.textColor, borderRadius: 3, opacity: 0.5, marginBottom: 3 }} />
+            <div style={{ height: Math.max(3, 5 * scale), width: "40%", backgroundColor: theme.textColor, borderRadius: 2, opacity: 0.25 }} />
+          </div>
+          <div style={{ color: theme.primaryColor, fontSize: Math.max(8, 11 * scale), fontWeight: 700, fontFamily: font }}>R$97</div>
         </div>
       )
-    }
-    case "payment": {
+    case "payment":
       return (
-        <div key={key} style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-          {block.methods.slice(0, 2).map((m) => (
-            <div
-              key={m}
-              style={{
-                border: `1px solid ${m === block.defaultMethod ? theme.primaryColor : theme.textColor + "20"}`,
-                borderRadius: 3,
-                padding: `${Math.max(2, 3 * scale)}px ${Math.max(3, 5 * scale)}px`,
-                display: "flex",
-                alignItems: "center",
-                gap: 3,
-                backgroundColor: m === block.defaultMethod ? theme.primaryColor + "10" : "transparent",
-              }}
-            >
+        <div key={key} style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+          {block.methods.slice(0, 2).map((m) => {
+            const active = m === block.defaultMethod
+            return (
               <div
+                key={m}
                 style={{
-                  width: Math.max(5, 7 * scale),
-                  height: Math.max(5, 7 * scale),
-                  borderRadius: "50%",
-                  border: `1.5px solid ${m === block.defaultMethod ? theme.primaryColor : theme.textColor + "40"}`,
+                  border: `1.5px solid ${active ? theme.primaryColor : theme.textColor + "18"}`,
+                  borderRadius: 6,
+                  padding: `${Math.max(4, 5 * scale)}px ${Math.max(5, 8 * scale)}px`,
                   display: "flex",
                   alignItems: "center",
-                  justifyContent: "center",
+                  gap: 5,
+                  backgroundColor: active ? theme.primaryColor + "0c" : "transparent",
                 }}
               >
-                {m === block.defaultMethod && (
-                  <div
-                    style={{
-                      width: Math.max(2, 4 * scale),
-                      height: Math.max(2, 4 * scale),
-                      borderRadius: "50%",
-                      backgroundColor: theme.primaryColor,
-                    }}
-                  />
-                )}
+                <div
+                  style={{
+                    width: Math.max(6, 8 * scale),
+                    height: Math.max(6, 8 * scale),
+                    borderRadius: "50%",
+                    border: `2px solid ${active ? theme.primaryColor : theme.textColor + "30"}`,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  {active && (
+                    <div style={{ width: Math.max(3, 4 * scale), height: Math.max(3, 4 * scale), borderRadius: "50%", backgroundColor: theme.primaryColor }} />
+                  )}
+                </div>
+                <span style={{ color: theme.textColor, fontSize: Math.max(7, 9 * scale), fontWeight: 600, fontFamily: font }}>
+                  {m === "pix" ? "Pix" : "Cartão"}
+                </span>
               </div>
-              <div
-                style={{
-                  color: theme.textColor,
-                  fontSize: Math.max(6, 8 * scale),
-                  fontWeight: 600,
-                  fontFamily: font,
-                }}
-              >
-                {m === "pix" ? "Pix" : m === "credit" ? "Cartão" : "Boleto"}
-              </div>
-            </div>
-          ))}
+            )
+          })}
         </div>
       )
-    }
     case "customer-info":
       return (
-        <div key={key} style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-          {[1, 2].map((i) => (
+        <div key={key} style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+          {[0.85, 0.65].map((w, i) => (
             <div
               key={i}
               style={{
-                border: `1px solid ${theme.textColor}20`,
-                borderRadius: 3,
-                height: Math.max(10, 16 * scale),
-                backgroundColor: theme.textColor + "05",
+                border: `1px solid ${theme.textColor}15`,
+                borderRadius: 5,
+                height: Math.max(12, 18 * scale),
+                width: `${w * 100}%`,
+                backgroundColor: theme.textColor + "04",
               }}
             />
           ))}
-        </div>
-      )
-    case "order-bump":
-      return (
-        <div
-          key={key}
-          style={{
-            border: `1.5px dashed ${theme.primaryColor}80`,
-            borderRadius: 4,
-            padding: Math.max(3, 5 * scale),
-            display: "flex",
-            alignItems: "center",
-            gap: Math.max(3, 4 * scale),
-            backgroundColor: theme.primaryColor + "08",
-          }}
-        >
-          <div
-            style={{
-              width: Math.max(6, 9 * scale),
-              height: Math.max(6, 9 * scale),
-              border: `1.5px solid ${theme.primaryColor}`,
-              borderRadius: 2,
-            }}
-          />
-          <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 1 }}>
-            <div
-              style={{
-                height: Math.max(3, 4 * scale),
-                width: "60%",
-                backgroundColor: theme.textColor,
-                borderRadius: 1,
-                opacity: 0.6,
-              }}
-            />
-            <div
-              style={{
-                height: Math.max(3, 4 * scale),
-                width: "40%",
-                backgroundColor: theme.primaryColor,
-                borderRadius: 1,
-              }}
-            />
-          </div>
         </div>
       )
     case "submit":
@@ -444,18 +218,21 @@ function renderMiniBlock(
           key={key}
           style={{
             backgroundColor: theme.buttonColor,
-            color: "#ffffff",
-            fontSize: Math.max(7, 9 * scale),
+            color: btnTextColor,
+            fontSize: Math.max(8, 10 * scale),
             fontWeight: 700,
-            padding: `${Math.max(4, 6 * scale)}px ${Math.max(8, 14 * scale)}px`,
-            borderRadius: 4,
+            padding: `${Math.max(6, 9 * scale)}px ${Math.max(10, 16 * scale)}px`,
+            borderRadius: 8,
             fontFamily: font,
             textAlign: "center",
+            boxShadow: `0 ${Math.max(2, 4 * scale)}px ${Math.max(8, 14 * scale)}px ${theme.buttonColor}40`,
           }}
         >
           {block.text}
         </div>
       )
+    default:
+      return null
   }
 }
 
@@ -463,18 +240,20 @@ export function TemplatePreview({
   template,
   productName = "",
   productDescription = "",
-  scale = 0.5,
+  scale = 0.55,
+  framed = true,
 }: {
   template: CheckoutTemplate
   productName?: string
   productDescription?: string
   scale?: number
+  framed?: boolean
 }) {
-  const { theme, blocks } = template
-  const rendered = blocks(productName, productDescription)
-  const isModern = theme.layout === "modern"
-  const font = FONT_SCALE[theme.fontFamily] || "Inter, sans-serif"
-  return (
+  const { theme, blocks, preview } = template
+  const rendered = blocks(productName, productDescription).slice(0, 10)
+  const font = resolveCheckoutFont(theme.fontFamily)
+
+  const content = (
     <div
       style={{
         width: "100%",
@@ -488,19 +267,61 @@ export function TemplatePreview({
         position: "relative",
       }}
     >
+      {preview.accent && (
+        <div
+          style={{
+            position: "absolute",
+            top: 0,
+            left: 0,
+            right: 0,
+            height: "35%",
+            background: `linear-gradient(180deg, ${preview.accent} 0%, transparent 100%)`,
+            pointerEvents: "none",
+          }}
+        />
+      )}
       <div
         style={{
           flex: 1,
           display: "flex",
           flexDirection: "column",
-          gap: Math.max(4, 6 * scale),
-          padding: Math.max(8, 12 * scale),
-          textAlign: isModern ? "center" : "left",
+          gap: Math.max(5, 7 * scale),
+          padding: Math.max(10, 14 * scale),
+          position: "relative",
         }}
       >
-        {rendered.slice(0, 12).map((b, i) =>
-          renderMiniBlock(b, productName, productDescription, theme, scale, i)
+        {rendered.map((block, i) =>
+          renderMiniBlock(block, productName, productDescription, theme, preview, scale, i)
         )}
+      </div>
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 4,
+          padding: `${Math.max(4, 6 * scale)}px`,
+          borderTop: `1px solid ${theme.textColor}10`,
+          opacity: 0.45,
+          fontSize: Math.max(5, 7 * scale),
+          color: theme.textColor,
+        }}
+      >
+        <Lock style={{ width: Math.max(5, 7 * scale), height: Math.max(5, 7 * scale) }} />
+        <span>Pagamento seguro</span>
+      </div>
+    </div>
+  )
+
+  if (!framed) return content
+
+  return (
+    <div className="w-full h-full flex items-center justify-center p-2 bg-gradient-to-b from-muted/40 to-muted/10">
+      <div
+        className="w-full h-full rounded-lg overflow-hidden shadow-md ring-1 ring-black/5"
+        style={{ maxHeight: "100%" }}
+      >
+        {content}
       </div>
     </div>
   )

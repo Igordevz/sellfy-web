@@ -363,7 +363,7 @@ export function MarketplaceSection() {
                 {products.map((product) => (
                   <div
                     key={product.id}
-                    className="overflow-hidden rounded-2xl border border-border/70 bg-background/50 transition-all hover:-translate-y-0.5 hover:border-primary/35"
+                    className="flex flex-col min-h-[380px] overflow-hidden rounded-2xl border border-border/70 bg-background/50 transition-all hover:-translate-y-0.5 hover:border-primary/35"
                   >
                     <div className="relative aspect-[16/9] overflow-hidden bg-muted">
                       {product.productImg?.[0] ? (
@@ -381,7 +381,7 @@ export function MarketplaceSection() {
                       )}
                     </div>
 
-                    <div className="space-y-4 p-4">
+                    <div className="flex flex-col flex-1 space-y-4 p-4">
                       <div className="flex flex-wrap gap-2">
                         <Badge variant="secondary" className="gap-1">
                           <QrCode className="size-3" />
@@ -406,8 +406,8 @@ export function MarketplaceSection() {
                         </p>
                       </div>
 
-                      <div className="flex flex-wrap gap-2">
-                        {product.tags.slice(0, 3).map((tag) => (
+                      <div className="flex flex-wrap gap-2 max-h-16 overflow-hidden">
+                        {product.tags.slice(0, 10).map((tag) => (
                           <span
                             key={tag}
                             className="inline-flex items-center gap-1 rounded-full bg-secondary px-2.5 py-1 text-xs text-secondary-foreground"

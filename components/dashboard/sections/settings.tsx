@@ -13,7 +13,7 @@ import { uploadToR2 } from "@/components/ui/image-upload-field";
 import { useAuth } from "@/contexts/auth-context";
 import { api } from "@/lib/api";
 import {
-  Loader2, Check, Eye, EyeOff, Pencil, Sun, Moon, User, Landmark, Shield, Palette,
+  Loader2, Check, Pencil, Sun, Moon, User, Landmark, Palette,
 } from "lucide-react";
 
 const PIX_TYPES = [
@@ -84,7 +84,9 @@ function ProfileSection() {
     setSaving(true);
     setMsg("");
     try {
-      await api.patch("/auth/user", { name, email, avatarUrl });
+      const body: { name: string; email: string; avatarUrl?: string } = { name, email };
+      if (avatarUrl) body.avatarUrl = avatarUrl;
+      await api.patch("/auth/user", body);
       await refreshSession();
       setMsg("ok");
     } catch (err: unknown) {
@@ -234,63 +236,6 @@ function BankSection() {
   );
 }
 
-function SecuritySection() {
-  const [form, setForm] = useState({ currentPassword: "", newPassword: "", confirmPassword: "" });
-  const [show, setShow] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [msg, setMsg] = useState("");
-
-  const save = async () => {
-    if (form.newPassword !== form.confirmPassword) { setMsg("Senhas não conferem"); return; }
-    if (form.newPassword.length < 6) { setMsg("Mínimo 6 caracteres"); return; }
-    setSaving(true);
-    setMsg("");
-    try {
-      await api.post("/auth/change-password", { currentPassword: form.currentPassword, newPassword: form.newPassword });
-      setMsg("ok");
-      setForm({ currentPassword: "", newPassword: "", confirmPassword: "" });
-    } catch (err: unknown) { setMsg((err as { message?: string })?.message || "Erro"); }
-    setSaving(false);
-  };
-
-  return (
-    <AccordionItem value="seguranca" className="border-border/50">
-      <AccordionTrigger className="text-sm font-semibold hover:no-underline py-3">
-        <span className="flex items-center gap-2"><Shield className="w-4 h-4 text-muted-foreground" />Segurança</span>
-      </AccordionTrigger>
-      <AccordionContent>
-        <div className="space-y-5 pt-2">
-      <div className="space-y-1">
-        <Label className="text-xs text-muted-foreground">Senha atual</Label>
-        <div className="relative">
-          <Input type={show ? "text" : "password"} value={form.currentPassword} onChange={(e) => setForm({ ...form, currentPassword: e.target.value })} className="h-9 text-sm bg-secondary border-border pr-9" />
-          <button type="button" onClick={() => setShow(!show)} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
-            {show ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-          </button>
-        </div>
-      </div>
-      <div className="grid grid-cols-2 gap-3">
-        <div className="space-y-1">
-          <Label className="text-xs text-muted-foreground">Nova senha</Label>
-          <Input type={show ? "text" : "password"} value={form.newPassword} onChange={(e) => setForm({ ...form, newPassword: e.target.value })} className="h-9 text-sm bg-secondary border-border" />
-        </div>
-        <div className="space-y-1">
-          <Label className="text-xs text-muted-foreground">Confirmar</Label>
-          <Input type={show ? "text" : "password"} value={form.confirmPassword} onChange={(e) => setForm({ ...form, confirmPassword: e.target.value })} className="h-9 text-sm bg-secondary border-border" />
-        </div>
-      </div>
-      <div className="flex justify-end">
-        <Button size="sm" onClick={save} disabled={saving}>
-          {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : msg === "ok" ? <Check className="w-3.5 h-3.5" /> : "Alterar senha"}
-        </Button>
-      </div>
-      {msg && msg !== "ok" && <p className="text-xs text-destructive text-right">{msg}</p>}
-        </div>
-      </AccordionContent>
-    </AccordionItem>
-  );
-}
-
 function AppearanceSection() {
   const { theme, setTheme } = useTheme();
   const [compact, setCompact] = useState(false);
@@ -351,7 +296,6 @@ export function SettingsSection() {
       <Accordion type="multiple" defaultValue={["perfil"]} className="space-y-2">
         <ProfileSection />
         <BankSection />
-        <SecuritySection />
         <AppearanceSection />
       </Accordion>
     </div>

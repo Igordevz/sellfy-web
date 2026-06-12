@@ -12,7 +12,10 @@ import {
   Loader2, X, Upload, Link, File as FileIcon,
   AlertCircle, Check, ArrowLeft, ChevronRight, ChevronLeft,
 } from "lucide-react"
-import { CHECKOUT_TEMPLATES } from "@/components/dashboard/checkout-templates"
+import { CHECKOUT_TEMPLATES, getTemplate } from "@/components/dashboard/checkout-templates"
+import { CheckoutPreview } from "@/components/dashboard/checkout-preview"
+import { formatBRLAmount, maskBRLAmountInput, parseBRLAmount } from "@/lib/format-currency"
+import { PRODUCT_PRICE_MAX, PRODUCT_PRICE_MIN } from "@/lib/schemas/product"
 
 interface Product {
   id: string
@@ -35,14 +38,6 @@ interface ProductFormPageProps {
   onOpenCheckoutEditor?: (productId: string) => void
 }
 
-function formatBRL(value: number) {
-  return value.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-}
-
-function parseBRL(value: string): number {
-  return Number(value.replace(/\D/g, "")) / 100
-}
-
 const STEPS = [
   { label: "Produto", description: "Informações principais" },
   { label: "Entrega", description: "Como o cliente recebe" },
@@ -57,7 +52,7 @@ export function ProductFormPage({ product, onSave, onCancel, onOpenCheckoutEdito
 
   const [form, setForm] = useState({
     name: product?.name || "",
-    price: product?.price || 0,
+    price: product?.price ? Math.min(product.price, PRODUCT_PRICE_MAX) : 0,
     description: product?.description || "",
     tags: product?.tags.join(", ") || "",
     producerDisplayName: product?.producerDisplayName || "",
@@ -65,7 +60,9 @@ export function ProductFormPage({ product, onSave, onCancel, onOpenCheckoutEdito
     salesPageLink: product?.salesPageLink || "",
   })
 
-  const [priceInput, setPriceInput] = useState(product?.price ? `R$ ${formatBRL(product.price)}` : "")
+  const [priceInput, setPriceInput] = useState(
+    product?.price ? formatBRLAmount(Math.min(product.price, PRODUCT_PRICE_MAX)) : "",
+  )
 
   const [productImgFile, setProductImgFile] = useState<File | null>(null)
   const [productImgPreview, setProductImgPreview] = useState<string>(product?.productImg?.[0] || "")
@@ -133,16 +130,17 @@ export function ProductFormPage({ product, onSave, onCancel, onOpenCheckoutEdito
   }
 
   const handlePriceChange = (raw: string) => {
-    const numeric = parseBRL(raw)
-    if (!isNaN(numeric)) {
-      setForm({ ...form, price: numeric })
-    }
-    setPriceInput(raw)
+    const masked = maskBRLAmountInput(raw, PRODUCT_PRICE_MAX)
+    const numeric = parseBRLAmount(masked)
+    setPriceInput(masked)
+    setForm({ ...form, price: numeric })
   }
 
   const handlePriceBlur = () => {
     if (form.price > 0) {
-      setPriceInput(`R$ ${formatBRL(form.price)}`)
+      const clamped = Math.min(form.price, PRODUCT_PRICE_MAX)
+      setForm({ ...form, price: clamped })
+      setPriceInput(formatBRLAmount(clamped))
     } else {
       setPriceInput("")
     }
@@ -152,12 +150,23 @@ export function ProductFormPage({ product, onSave, onCancel, onOpenCheckoutEdito
     e.target.select()
   }
 
+  const parsedTags = form.tags.split(",").map((t) => t.trim()).filter(Boolean)
+
+  const getPriceError = (price: number): string | null => {
+    if (price < PRODUCT_PRICE_MIN) return "O preço mínimo é R$ 5,00"
+    if (price > PRODUCT_PRICE_MAX) return "O preço máximo é R$ 100.000,00"
+    return null
+  }
+
   const validateStep = (): boolean => {
     setError("")
     if (step === 0) {
       if (!form.name.trim()) { setError("Nome do produto é obrigatório"); return false }
       if (!form.description.trim()) { setError("Descrição é obrigatória"); return false }
       if (!productImgPreview) { setError("Imagem do produto é obrigatória"); return false }
+      const priceError = getPriceError(form.price)
+      if (priceError) { setError(priceError); return false }
+      if (parsedTags.length > 10) { setError("Máximo de 10 tags por produto"); return false }
     }
     return true
   }
@@ -172,6 +181,9 @@ export function ProductFormPage({ product, onSave, onCancel, onOpenCheckoutEdito
     if (!form.name.trim()) { setError("Nome do produto é obrigatório"); return }
     if (!form.description.trim()) { setError("Descrição é obrigatória"); return }
     if (!productImgPreview) { setError("Imagem do produto é obrigatória"); return }
+    const priceError = getPriceError(form.price)
+    if (priceError) { setError(priceError); return }
+    if (parsedTags.length > 10) { setError("Máximo de 10 tags por produto"); return }
     if (form.supportEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.supportEmail)) { setError("E-mail de suporte inválido"); return false }
 
     setSaving(true)
@@ -206,7 +218,7 @@ export function ProductFormPage({ product, onSave, onCancel, onOpenCheckoutEdito
 
       const body = {
         name: form.name, price: form.price, description: form.description,
-        tags: form.tags.split(",").map((t) => t.trim()).filter(Boolean),
+        tags: parsedTags,
         productImg,
         producerDisplayName: form.producerDisplayName || undefined,
         supportEmail: form.supportEmail || undefined,
@@ -403,23 +415,25 @@ export function ProductFormPage({ product, onSave, onCancel, onOpenCheckoutEdito
                   className="pl-8"
                 />
               </div>
+              <p className="text-xs text-muted-foreground">Entre R$ 5,00 e R$ 100.000,00</p>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="tags">Tags</Label>
+              <Label htmlFor="tags">Tags <span className="text-muted-foreground font-normal">(máx. 10)</span></Label>
               <Input
                 id="tags"
                 value={form.tags}
                 onChange={(e) => setForm({ ...form, tags: e.target.value })}
                 placeholder="digital, curso"
               />
-              {form.tags && (
-                <div className="flex gap-1 flex-wrap mt-1">
-                  {form.tags.split(",").map((t, i) => {
-                    const tag = t.trim()
-                    if (!tag) return null
-                    return <Badge key={i} variant="secondary" className="text-xs">{tag}</Badge>
-                  })}
+              {parsedTags.length > 0 && (
+                <div className="flex gap-1 flex-wrap mt-1 max-h-16 overflow-hidden">
+                  {parsedTags.map((tag, i) => (
+                    <Badge key={i} variant="secondary" className="text-xs">{tag}</Badge>
+                  ))}
                 </div>
+              )}
+              {parsedTags.length >= 10 && (
+                <p className="text-xs text-amber-600 dark:text-amber-400">Limite de 10 tags atingido</p>
               )}
             </div>
           </div>
@@ -550,44 +564,61 @@ export function ProductFormPage({ product, onSave, onCancel, onOpenCheckoutEdito
         <div className="space-y-6">
           {!product ? (
             <>
-              <div className="grid grid-cols-3 gap-2">
-                {CHECKOUT_TEMPLATES.map((t) => {
-                  const selected = selectedTemplateId === t.id && !selectedTemplatePersonalized
+              <div className="grid grid-cols-1 lg:grid-cols-[1fr_300px] gap-6">
+                <div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    {CHECKOUT_TEMPLATES.map((t) => {
+                      const selected = selectedTemplateId === t.id && !selectedTemplatePersonalized
+                      return (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onClick={() => { setSelectedTemplateId(t.id); setSelectedTemplatePersonalized(false) }}
+                          className={`relative p-3 rounded-lg border-2 text-left transition-all ${
+                            selected
+                              ? "border-accent bg-accent/5 ring-1 ring-accent/30"
+                              : "border-border hover:border-accent/30"
+                          }`}
+                        >
+                          <div
+                            className="h-10 rounded mb-1.5 flex items-center justify-center text-xs font-bold"
+                            style={{ background: t.preview.background, color: t.preview.text }}
+                          >
+                            {t.name[0]}
+                          </div>
+                          <p className="text-xs font-medium">{t.name}</p>
+                          <p className="text-[10px] text-muted-foreground truncate">{t.description}</p>
+                          {selected && (
+                            <div className="absolute top-1.5 right-1.5 size-4 rounded-full bg-accent flex items-center justify-center">
+                              <Check className="size-2.5 text-accent-foreground" />
+                            </div>
+                          )}
+                        </button>
+                      )
+                    })}
+                  </div>
+                  {selectedTemplateId && !selectedTemplatePersonalized && (
+                    <p className="text-xs text-muted-foreground flex items-center gap-1 mt-3">
+                      <Check className="size-3 text-accent" />
+                      Modelo será aplicado automaticamente ao criar o produto
+                    </p>
+                  )}
+                </div>
+                {selectedTemplateId && (() => {
+                  const tpl = getTemplate(selectedTemplateId)
+                  if (!tpl) return null
                   return (
-                    <button
-                      key={t.id}
-                      type="button"
-                      onClick={() => { setSelectedTemplateId(t.id); setSelectedTemplatePersonalized(false) }}
-                      className={`relative p-3 rounded-lg border-2 text-left transition-all ${
-                        selected
-                          ? "border-accent bg-accent/5 ring-1 ring-accent/30"
-                          : "border-border hover:border-accent/30"
-                      }`}
-                    >
-                      <div
-                        className="h-10 rounded mb-1.5 flex items-center justify-center text-xs font-bold"
-                        style={{ background: t.preview.background, color: t.preview.text }}
-                      >
-                        {t.name[0]}
-                      </div>
-                      <p className="text-xs font-medium">{t.name}</p>
-                      <p className="text-[10px] text-muted-foreground truncate">{t.description}</p>
-                      {selected && (
-                        <div className="absolute top-1.5 right-1.5 size-4 rounded-full bg-accent flex items-center justify-center">
-                          <Check className="size-2.5 text-accent-foreground" />
-                        </div>
-                      )}
-                    </button>
+                    <div className="space-y-2">
+                      <p className="text-xs font-medium text-foreground">Pré-visualização</p>
+                      <CheckoutPreview
+                        theme={{ ...tpl.theme, logoUrl: null, bannerUrl: null }}
+                        product={{ name: form.name || "Seu produto", price: form.price || 0, description: form.description, productImg: productImgPreview ? [productImgPreview] : [] }}
+                        blocks={tpl.blocks(form.name || "Seu produto", form.description)}
+                      />
+                    </div>
                   )
-                })}
+                })()}
               </div>
-
-              {selectedTemplateId && !selectedTemplatePersonalized && (
-                <p className="text-xs text-muted-foreground flex items-center gap-1">
-                  <Check className="size-3 text-accent" />
-                  Modelo será aplicado automaticamente ao criar o produto
-                </p>
-              )}
             </>
           ) : (
             <div className="rounded-lg border border-destructive/20 bg-destructive/5 p-4">

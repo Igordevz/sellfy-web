@@ -10,6 +10,7 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  CreditCard,
   Loader2,
   QrCode,
   ShoppingBag,
@@ -17,6 +18,7 @@ import {
   User,
   Wallet,
 } from "lucide-react"
+import { isValidCPFOrCNPJ } from "@/lib/validators/document"
 
 import { useAuth } from "@/contexts/auth-context"
 import { api } from "@/lib/api"
@@ -28,7 +30,7 @@ import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
 import { cn } from "@/lib/utils"
 
-type MarketplacePaymentMethod = "PIX" | "SELLFY_BALANCE"
+type MarketplacePaymentMethod = "PIX" | "CREDIT_CARD" | "SELLFY_BALANCE"
 
 export interface MarketplaceProduct {
   id: string
@@ -58,6 +60,7 @@ interface MarketplaceChargeResponse {
   status: "PENDING" | "PAID"
   pixQrCode?: string
   pixQrCodeBase64?: string
+  billingUrl?: string
   expiresAt?: string
   amount: number
   productName: string
@@ -244,9 +247,37 @@ export function MarketplaceCheckoutPage({ productId }: { productId: string }) {
     }
   }
 
+  useEffect(() => {
+    if (step !== "pix" || !pixData?.chargeId) return
+
+    const poll = async () => {
+      try {
+        const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001"
+        const res = await fetch(`${apiUrl}/charges/public/${pixData.chargeId}/poll`)
+        const data = await res.json()
+        if (data.paid) {
+          setSuccessData({ ...pixData, status: "PAID", paymentMethod: "PIX" })
+          setStep("success")
+          setPixData(null)
+        }
+      } catch {
+        /* retry on next interval */
+      }
+    }
+
+    const interval = setInterval(poll, 2500)
+    void poll()
+    return () => clearInterval(interval)
+  }, [step, pixData])
+
   async function handlePurchase(e: React.FormEvent) {
     e.preventDefault()
     if (!product) return
+
+    if (!isValidCPFOrCNPJ(customerDocument)) {
+      toast.error("CPF ou CNPJ inválido")
+      return
+    }
 
     if (paymentMethod === "SELLFY_BALANCE" && !canUseBalance) {
       toast.error("Seu saldo Sellfy ainda não cobre esta compra")
@@ -262,14 +293,16 @@ export function MarketplaceCheckoutPage({ productId }: { productId: string }) {
         customer: {
           name: customerName,
           email: customerEmail,
-          phone: customerPhone,
-          document: customerDocument,
+          phone: customerPhone.replace(/\D/g, ""),
+          document: customerDocument.replace(/\D/g, ""),
         },
       })
 
       if (response.paymentMethod === "PIX") {
         setPixData(response)
         setStep("pix")
+      } else if (response.paymentMethod === "CREDIT_CARD" && response.billingUrl) {
+        window.location.href = response.billingUrl
       } else {
         setSuccessData(response)
         setStep("success")
@@ -403,8 +436,9 @@ export function MarketplaceCheckoutPage({ productId }: { productId: string }) {
               <Badge>Compra confirmada</Badge>
               <h1 className="text-2xl font-semibold tracking-tight">{successData.productName}</h1>
               <p className="text-sm leading-6 text-muted-foreground">
-                Pagamento concluído com {formatCurrency(successData.amount)} do seu saldo
-                Sellfy. Seu saldo restante é {formatCurrency(Math.max(0, balance))}.
+                {successData.paymentMethod === "SELLFY_BALANCE"
+                  ? `Pagamento concluído com ${formatCurrency(successData.amount)} do seu saldo Sellfy. Seu saldo restante é ${formatCurrency(Math.max(0, balance))}.`
+                  : `Pagamento de ${formatCurrency(successData.amount)} confirmado com sucesso.`}
               </p>
             </div>
           </div>
@@ -516,6 +550,14 @@ export function MarketplaceCheckoutPage({ productId }: { productId: string }) {
                 description="Gere o QR Code na hora e pague com aprovação imediata."
                 badge="Imediato"
                 icon={<QrCode className="size-5" />}
+              />
+              <PaymentOption
+                selected={paymentMethod === "CREDIT_CARD"}
+                onSelect={() => setPaymentMethod("CREDIT_CARD")}
+                title="Cartão de crédito"
+                description="Pague em até 12x no ambiente seguro do gateway."
+                badge="Parcelado"
+                icon={<CreditCard className="size-5" />}
               />
               <PaymentOption
                 selected={paymentMethod === "SELLFY_BALANCE"}

@@ -1,7 +1,9 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useState, useMemo } from "react"
 import { formatCurrency } from "@/lib/format-currency"
+import { resolveCheckoutFont } from "@/lib/checkout-fonts"
+import { getCheckoutLayout, getBlockWrapperStyle, shouldWrapBlock } from "@/lib/checkout-layout"
 import { Check, Star, Zap, Shield, Quote } from "lucide-react"
 import { type Block, type BenefitsBlock } from "@/components/dashboard/checkout-blocks"
 
@@ -330,13 +332,18 @@ function OrderBumpBlockView({ block, theme }: { block: any; theme: any }) {
   )
 }
 
-function SubmitBlockView({ block, theme }: { block: any; theme: any }) {
+function SubmitBlockView({ block, theme }: { block: any; theme: Theme }) {
+  const radius =
+    theme.layout === "modern" ? "rounded-2xl" : theme.layout === "minimal" ? "rounded-md" : "rounded-xl"
+  const height = theme.layout === "minimal" ? "h-11" : "h-12"
   return (
     <button
-      className={`${block.fullWidth ? "w-full" : ""} h-12 px-6 rounded-lg font-semibold text-sm transition-all`}
+      type="button"
+      className={`${block.fullWidth ? "w-full" : ""} ${height} px-6 ${radius} font-semibold text-sm transition-all`}
       style={{
         backgroundColor: theme.buttonColor,
         color: "#ffffff",
+        boxShadow: theme.layout === "modern" ? `0 4px 20px ${theme.buttonColor}40` : undefined,
       }}
     >
       {block.text}
@@ -428,48 +435,60 @@ export function CheckoutPreview({
   product: Product
   blocks: Block[]
 }) {
-  const isModern = theme.layout === "modern"
   const safeBlocks = blocks || []
+  const resolvedTheme = useMemo(
+    () => ({ ...theme, fontFamily: resolveCheckoutFont(theme.fontFamily) }),
+    [theme],
+  )
+  const layout = useMemo(() => getCheckoutLayout(theme.layout), [theme.layout])
+
+  const outerStyle: React.CSSProperties = {
+    fontFamily: resolvedTheme.fontFamily,
+    backgroundColor: resolvedTheme.backgroundColor,
+    color: resolvedTheme.textColor,
+    borderLeftColor: theme.layout === "classic" ? resolvedTheme.primaryColor : undefined,
+  }
+
+  if (theme.layout === "modern") {
+    outerStyle.boxShadow = `0 8px 40px ${resolvedTheme.primaryColor}18`
+  }
+
   return (
     <div
-      className="rounded-xl overflow-hidden border-2 border-border shadow-lg"
-      style={{
-        fontFamily: theme.fontFamily,
-        backgroundColor: theme.backgroundColor,
-        color: theme.textColor,
-      }}
+      className={`rounded-xl overflow-hidden border-2 border-border shadow-lg ${layout.page} ${layout.maxWidth} mx-auto`}
+      style={outerStyle}
     >
-      {theme.logoUrl && (
-        <div className={`p-4 ${isModern ? "flex justify-center" : ""} border-b`} style={{ borderColor: theme.textColor + "10" }}>
-          <img
-            src={theme.logoUrl}
-            alt="Logo"
-            className="h-8 object-contain"
-          />
+      {resolvedTheme.logoUrl && (
+        <div className={layout.logo} style={{ borderColor: resolvedTheme.textColor + "10" }}>
+          <img src={resolvedTheme.logoUrl} alt="Logo" className="h-8 object-contain" />
         </div>
       )}
-      {theme.bannerUrl && (
-        <div className="h-32 sm:h-40 overflow-hidden">
-          <img
-            src={theme.bannerUrl}
-            alt="Banner"
-            className="w-full h-full object-cover"
-          />
+      {resolvedTheme.bannerUrl && (
+        <div className={layout.banner}>
+          <img src={resolvedTheme.bannerUrl} alt="Banner" className="w-full h-full object-cover" />
         </div>
       )}
-      <div className={`p-4 sm:p-6 space-y-4 ${isModern ? "text-center" : ""}`}>
+      <div className={layout.content}>
         {safeBlocks.length === 0 ? (
           <div className="py-8 text-center text-sm opacity-50">
             Adicione blocos para visualizar o checkout
           </div>
         ) : (
-          safeBlocks.map((b, i) => renderBlock(b, product, theme, i))
+          safeBlocks.map((b, i) => {
+            const rendered = renderBlock(b, product, resolvedTheme, i)
+            if (!rendered || !shouldWrapBlock(b.type)) return rendered
+            return (
+              <div
+                key={`wrap-${i}`}
+                style={getBlockWrapperStyle(theme.layout, resolvedTheme.textColor, resolvedTheme.primaryColor)}
+              >
+                {rendered}
+              </div>
+            )
+          })
         )}
       </div>
-      <div
-        className="py-2 text-center text-[10px] opacity-40 border-t"
-        style={{ borderColor: theme.textColor + "10" }}
-      >
+      <div className={layout.footer} style={{ borderColor: resolvedTheme.textColor + "10" }}>
         Checkout Sellfy
       </div>
     </div>

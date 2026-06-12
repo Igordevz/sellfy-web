@@ -15,6 +15,7 @@ export interface MindMapNode {
   icon: React.ReactNode
   variant: "meta" | "discord" | "webhook" | "api"
   active?: boolean
+  wide?: boolean
   x: number
   y: number
 }
@@ -97,7 +98,8 @@ function MindMapNodeCard({
       <div
         className={cn(
           "relative rounded-2xl border bg-card/95 backdrop-blur-sm px-4 py-3.5 shadow-sm",
-          "min-w-[148px] text-left transition-all duration-200",
+          "text-left transition-all duration-200",
+          node.wide ? "min-w-[220px] max-w-[260px]" : "min-w-[148px] max-w-[180px]",
           selected
             ? "border-border shadow-md ring-2 ring-primary/25"
             : "border-border/60 hover:border-border hover:shadow-md",
@@ -118,7 +120,12 @@ function MindMapNodeCard({
             )}
           </div>
         </div>
-        <p className="text-[11px] text-muted-foreground mt-2 leading-snug line-clamp-2">
+        <p
+          className={cn(
+            "text-[11px] text-muted-foreground mt-2 leading-snug",
+            node.wide ? "line-clamp-3" : "line-clamp-2",
+          )}
+        >
           {node.description}
         </p>
       </div>

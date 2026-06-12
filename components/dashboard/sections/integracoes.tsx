@@ -14,7 +14,8 @@ import {
 } from "@/components/ui/accordion"
 import { api } from "@/lib/api"
 import { toast } from "sonner"
-import { Loader2, Check, Copy } from "lucide-react"
+import Link from "next/link"
+import { Loader2, Check, Copy, BookOpen } from "lucide-react"
 import {
   MetaIcon,
   DiscordIcon,
@@ -34,13 +35,20 @@ const WEBHOOK_EVENTS = [
   { id: "product.deleted", label: "Produto excluído" },
   { id: "charge.created", label: "Pagamento criado" },
   { id: "charge.paid", label: "Pagamento confirmado" },
+  { id: "charge.pending", label: "Pagamento pendente" },
+  { id: "charge.late", label: "Pagamento vencido" },
   { id: "charge.deleted", label: "Pagamento excluído" },
+  { id: "payout.created", label: "Saque solicitado" },
+  { id: "payout.completed", label: "Saque concluído" },
 ] as const
 
 const API_ENDPOINTS = [
   { method: "GET" as const, path: "/products", description: "Listar produtos" },
-  { method: "GET" as const, path: "/charges?status=PENDING", description: "Cobranças pendentes" },
   { method: "POST" as const, path: "/products", description: "Criar produto" },
+  { method: "GET" as const, path: "/charges", description: "Listar cobranças" },
+  { method: "GET" as const, path: "/charges/:id/status", description: "Status da cobrança" },
+  { method: "GET" as const, path: "/checkouts/me", description: "Sua loja e produtos" },
+  { method: "PATCH" as const, path: "/checkouts/:id", description: "Atualizar loja" },
 ]
 
 const NODE_POSITIONS: Record<IntegrationNodeId, { x: number; y: number }> = {
@@ -294,6 +302,7 @@ export function IntegracoesSection() {
       icon: <DiscordIcon className="size-5" />,
       variant: "discord" as const,
       active: discordEnabled,
+      wide: true,
       ...NODE_POSITIONS.discord,
     },
     {
@@ -312,6 +321,7 @@ export function IntegracoesSection() {
       icon: <ApiKeyIcon className="size-5" />,
       variant: "api" as const,
       active: !!config?.apiKeyConfigured,
+      wide: true,
       ...NODE_POSITIONS.api,
     },
   ]
@@ -520,8 +530,14 @@ const expected = 'sha256=' + crypto
             {selectedId === "api" && (
               <div className="space-y-4">
                 <p className="text-xs text-muted-foreground leading-relaxed">
-                  Acesse produtos e cobranças programaticamente via REST.
+                  Acesse produtos, cobranças e checkouts via REST. Limite: 60 req/min. Regeneração: 3x/hora.
                 </p>
+                <Button variant="outline" size="sm" asChild>
+                  <Link href="/docs">
+                    <BookOpen className="size-3.5 mr-1.5" />
+                    Ver documentação completa
+                  </Link>
+                </Button>
 
                 {revealedApiKey ? (
                   <div className="flex items-center gap-2 rounded-xl bg-secondary/50 border border-border/40 px-3 py-2.5">

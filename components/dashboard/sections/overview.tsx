@@ -127,7 +127,7 @@ export function OverviewSection() {
         <div className="absolute top-0 right-0 h-40 w-40 -translate-y-1/2 translate-x-1/3 rounded-full bg-gradient-to-br from-primary/15 to-transparent" />
         <div className="relative grid gap-6 lg:grid-cols-[1.4fr_1fr] lg:items-end">
           <div>
-            <div className="mb-3 inline-flex items-center gap-2 rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary-foreground">
+            <div className="mb-3 inline-flex items-center gap-2 rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary">
               <Sparkles className="size-3.5" />
               {todayLabel}
             </div>
@@ -154,7 +154,7 @@ export function OverviewSection() {
             </div>
           </div>
 
-          <div className="rounded-2xl border border-border/80 bg-background/70 p-5 sm:p-6">
+          <div className="rounded-2xl border border-border/80 bg-secondary/50 p-5 sm:p-6">
             <p className="text-xs uppercase tracking-[0.14em] text-muted-foreground">
               Saldo disponível
             </p>

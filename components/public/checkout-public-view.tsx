@@ -4,6 +4,9 @@ import { useState, useEffect, useRef, useMemo } from "react"
 import { MetaPixelTracker } from "@/components/integrations/meta-pixel-tracker"
 import { Check, Star, Zap, Shield, Quote, Lock, CreditCard, User, ShoppingCart, ChevronRight, Loader2, Copy, ArrowLeft, CheckCircle2 } from "lucide-react"
 import { type Block, type BenefitsBlock, type PaymentMethod } from "@/components/dashboard/checkout-blocks"
+import { isValidCPFOrCNPJ } from "@/lib/validators/document"
+import { resolveCheckoutFont } from "@/lib/checkout-fonts"
+import { getCheckoutLayout, getBlockWrapperStyle, shouldWrapBlock } from "@/lib/checkout-layout"
 
 function maskCpf(value: string): string {
   const digits = value.replace(/\D/g, "").slice(0, 11)
@@ -240,7 +243,6 @@ function PaymentView({
 }) {
   const methodLabel = (m: PaymentMethod) =>
     m === "pix" ? "Pix" : m === "credit" ? "Cartão de crédito" : "Boleto"
-  const pixTotal = product.price * 0.95
   return (
     <div className="text-left space-y-2.5">
       <div className="flex items-center gap-2">
@@ -254,7 +256,7 @@ function PaymentView({
           const isActive = m === selected
           const subtitle =
             m === "pix"
-              ? `Aprovação imediata · ${fmt(pixTotal)} à vista`
+              ? `Aprovação imediata · ${fmt(product.price)} à vista`
               : m === "credit"
                 ? `Em até ${block.maxInstallments}x de ${fmt(product.price / block.maxInstallments)}`
                 : "Vencimento em 1 dia útil"
@@ -288,14 +290,6 @@ function PaymentView({
                   {subtitle}
                 </p>
               </div>
-              {m === "pix" && (
-                <span
-                  className="text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0"
-                  style={{ backgroundColor: theme.primaryColor + "20", color: theme.primaryColor }}
-                >
-                  -5%
-                </span>
-              )}
             </button>
           )
         })}
@@ -610,15 +604,20 @@ function SubmitView({
   loading: boolean
   total: number
 }) {
+  const radius =
+    theme.layout === "modern" ? "rounded-2xl" : theme.layout === "minimal" ? "rounded-lg" : "rounded-xl"
+  const height = theme.layout === "minimal" ? "h-12" : "h-14"
+
   return (
     <div className="space-y-2 pt-2">
       <button
         type="submit"
         disabled={loading}
-        className={`${block.fullWidth ? "w-full" : ""} h-14 px-6 rounded-xl font-bold text-base transition-all hover:opacity-90 hover:scale-[1.005] active:scale-[0.99] shadow-lg flex items-center justify-center gap-2 disabled:opacity-60`}
+        className={`${block.fullWidth ? "w-full" : ""} ${height} px-6 ${radius} font-bold text-base transition-all hover:opacity-90 hover:scale-[1.005] active:scale-[0.99] flex items-center justify-center gap-2 disabled:opacity-60 ${theme.layout === "modern" ? "shadow-xl" : theme.layout === "minimal" ? "shadow-sm" : "shadow-lg"}`}
         style={{
           backgroundColor: theme.buttonColor,
           color: "#ffffff",
+          boxShadow: theme.layout === "modern" ? `0 8px 32px ${theme.buttonColor}45` : undefined,
         }}
       >
         {loading ? (
@@ -826,19 +825,25 @@ export function CheckoutPublicView({ checkout }: { checkout: CheckoutData }) {
   const theme = checkout.checkoutTheme
   const blocks = (theme?.blocks as Block[] | null) || []
 
+  const storeLogoUrl = (checkout as { checkout?: { logoUrl?: string | null } }).checkout?.logoUrl ?? null
   const defaultTheme = {
     layout: "classic" as const,
-    fontFamily: "Inter, sans-serif",
-    primaryColor: "#00b348",
+    fontFamily: resolveCheckoutFont("Inter"),
+    primaryColor: "#18181b",
     backgroundColor: "#ffffff",
     textColor: "#0f172a",
-    buttonColor: "#00b348",
+    buttonColor: "#18181b",
     buttonText: "Pagar agora",
     logoUrl: null as string | null,
     bannerUrl: null as string | null,
   }
-  const t = { ...defaultTheme, ...(theme || {}) }
-  const isModern = t.layout === "modern"
+  const t = {
+    ...defaultTheme,
+    ...(theme || {}),
+    fontFamily: resolveCheckoutFont(theme?.fontFamily || "Inter"),
+    logoUrl: theme?.logoUrl || storeLogoUrl || null,
+  }
+  const layoutStyles = getCheckoutLayout(t.layout)
 
   const firstPayment = blocks.find((b) => b.type === "payment") as
     | Extract<Block, { type: "payment" }>
@@ -871,21 +876,48 @@ export function CheckoutPublicView({ checkout }: { checkout: CheckoutData }) {
       : null
 
   const bumpPrice = firstBump?.price || 0
+  const customerInfoBlock = blocks.find((b) => b.type === "customer-info") as
+    | Extract<Block, { type: "customer-info" }>
+    | undefined
+
   const total = useMemo(() => {
     let v = checkout.price
     if (bumpAdded) v += bumpPrice
-    if (paymentMethod === "pix") v = v * 0.95
     return v
-  }, [checkout.price, bumpAdded, bumpPrice, paymentMethod])
+  }, [checkout.price, bumpAdded, bumpPrice])
 
   function setCustomer(k: string, v: string) {
     setCustomerField((s) => ({ ...s, [k]: v }))
   }
 
   function validateCustomer(): boolean {
-    if (!customer.name || !customer.email || !customer.document || !customer.phone) {
-      setError("Preencha todos os campos obrigatórios")
+    const block = customerInfoBlock
+    const requireName = block?.requireName ?? true
+    const requireEmail = block?.requireEmail ?? true
+    const requireDocument = block?.requireDocument ?? true
+    const requirePhone = block?.requirePhone ?? true
+
+    if (requireName && !customer.name?.trim()) {
+      setError("Preencha o nome completo")
       return false
+    }
+    if (requireEmail && !customer.email?.trim()) {
+      setError("Preencha o e-mail")
+      return false
+    }
+    if (requirePhone && !customer.phone?.trim()) {
+      setError("Preencha o telefone")
+      return false
+    }
+    if (requireDocument) {
+      if (!customer.document?.trim()) {
+        setError("Preencha o CPF/CNPJ")
+        return false
+      }
+      if (!isValidCPFOrCNPJ(customer.document)) {
+        setError("CPF ou CNPJ inválido")
+        return false
+      }
     }
     setError(null)
     return true
@@ -1045,51 +1077,66 @@ export function CheckoutPublicView({ checkout }: { checkout: CheckoutData }) {
       className="min-h-screen"
       style={{
         fontFamily: t.fontFamily,
-        backgroundColor: t.backgroundColor,
+        backgroundColor: t.layout === "modern" ? t.textColor + "06" : t.backgroundColor,
         color: t.textColor,
       }}
     >
-      {t.logoUrl && (
-        <div
-          className={`p-4 sm:p-6 border-b ${isModern ? "flex justify-center" : ""}`}
-          style={{ borderColor: t.textColor + "15" }}
-        >
-          <img src={t.logoUrl} alt="Logo" className="h-8 sm:h-10 object-contain" />
-        </div>
-      )}
-      {t.bannerUrl && (
-        <div className="h-40 sm:h-56 overflow-hidden">
-          <img src={t.bannerUrl} alt="Banner" className="w-full h-full object-cover" />
-        </div>
-      )}
-      <div className={`max-w-2xl mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-5 ${isModern ? "text-center" : ""}`}>
-        {blocks.length === 0 ? (
-          <div className="py-12 text-center opacity-50">
-            <p>Este checkout ainda não foi configurado.</p>
-          </div>
-        ) : (
-          blocks.map((b, i) => renderBlock(b, checkout, t, state, setters, i))
-        )}
-        <SubmitView
-          block={{ id: "main", type: "submit", text: t.buttonText, fullWidth: true }}
-          theme={t}
-          loading={submitting}
-          total={total}
-        />
-        {error && (
-          <div
-            className="p-3 rounded-lg text-sm text-center"
-            style={{ backgroundColor: "#fee2e2", color: "#991b1b" }}
-          >
-            {error}
-          </div>
-        )}
-      </div>
       <div
-        className="py-4 text-center text-[10px] opacity-40 border-t mt-8"
-        style={{ borderColor: t.textColor + "15" }}
+        className={`mx-auto ${layoutStyles.maxWidth}`}
+        style={{
+          backgroundColor: t.backgroundColor,
+          minHeight: "100vh",
+          borderLeft: t.layout === "classic" ? `4px solid ${t.primaryColor}` : undefined,
+          boxShadow: t.layout === "modern" ? `0 0 60px ${t.primaryColor}10` : undefined,
+        }}
       >
-        Powered by <span className="font-semibold">Sellfy</span>
+        {t.logoUrl && (
+          <div className={layoutStyles.logo} style={{ borderColor: t.textColor + "15" }}>
+            <img src={t.logoUrl} alt="Logo" className="h-8 sm:h-10 object-contain" />
+          </div>
+        )}
+        {t.bannerUrl && (
+          <div className={layoutStyles.banner}>
+            <img src={t.bannerUrl} alt="Banner" className="w-full h-full object-cover" />
+          </div>
+        )}
+        <div className={layoutStyles.content}>
+          {blocks.length === 0 ? (
+            <div className="py-12 text-center opacity-50">
+              <p>Este checkout ainda não foi configurado.</p>
+            </div>
+          ) : (
+            blocks.map((b, i) => {
+              const rendered = renderBlock(b, checkout, t, state, setters, i)
+              if (!rendered || !shouldWrapBlock(b.type)) return rendered
+              return (
+                <div
+                  key={`wrap-${i}`}
+                  style={getBlockWrapperStyle(t.layout, t.textColor, t.primaryColor)}
+                >
+                  {rendered}
+                </div>
+              )
+            })
+          )}
+          <SubmitView
+            block={{ id: "main", type: "submit", text: t.buttonText, fullWidth: true }}
+            theme={t}
+            loading={submitting}
+            total={total}
+          />
+          {error && (
+            <div
+              className="p-3 rounded-lg text-sm text-center"
+              style={{ backgroundColor: "#fee2e2", color: "#991b1b" }}
+            >
+              {error}
+            </div>
+          )}
+        </div>
+        <div className={layoutStyles.footer} style={{ borderColor: t.textColor + "15" }}>
+          Powered by <span className="font-semibold">Sellfy</span>
+        </div>
       </div>
     </form>
     </>

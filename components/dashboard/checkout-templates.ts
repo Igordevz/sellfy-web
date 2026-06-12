@@ -11,6 +11,7 @@ export interface CheckoutTemplate {
     background: string
     text: string
     button: string
+    accent?: string
   }
   theme: {
     layout: "classic" | "modern" | "minimal"
@@ -40,12 +41,6 @@ const divider = (style: "solid" | "dashed" | "dotted" = "solid") =>
 
 const spacer = (height: number) => b("spacer", { height } as Partial<Block>)
 
-const button = (text: string, fullWidth = true) =>
-  b("button", { text, action: "buy", fullWidth } as Partial<Block>)
-
-const price = (showOriginal = false, originalPrice?: number) =>
-  b("price", { showOriginal, originalPrice } as Partial<Block>)
-
 const payment = (methods: ("pix" | "credit" | "boleto")[] = ["pix", "credit"]) =>
   b("payment", { methods, defaultMethod: "pix", showInstallments: true, maxInstallments: 12 } as Partial<Block>)
 
@@ -53,10 +48,7 @@ const customerInfo = () =>
   b("customer-info", { requireName: true, requireEmail: true, requireDocument: true, requirePhone: true } as Partial<Block>)
 
 const orderSummary = () =>
-  b("order-summary", { showProductImage: true, showDiscount: true } as Partial<Block>)
-
-const orderBump = (title: string, description: string, price: number, originalPrice?: number) =>
-  b("order-bump", { title, description, price, originalPrice } as Partial<Block>)
+  b("order-summary", { showProductImage: true, showDiscount: false } as Partial<Block>)
 
 const submit = (text = "Pagar agora") =>
   b("submit", { text, fullWidth: true } as Partial<Block>)
@@ -67,203 +59,155 @@ const benefits = (items: string[], icon: "check" | "star" | "zap" | "shield" = "
 const testimonial = (t: string, author: string, role = "") =>
   b("testimonial", { text: t, author, role } as Partial<Block>)
 
-const countdown = (minutes: number, label: string) =>
-  b("countdown", { minutes, label } as Partial<Block>)
-
 export const CHECKOUT_TEMPLATES: CheckoutTemplate[] = [
   {
     id: "blank",
-    name: "Em branco",
-    description: "Comece do zero com um canvas vazio",
-    tag: "Recomendado para customização total",
-    preview: { primary: "#94a3b8", background: "#ffffff", text: "#0f172a", button: "#0f172a" },
+    name: "Essencial",
+    description: "Direto ao ponto — ideal para começar",
+    tag: "Mais usado",
+    preview: { primary: "#0f172a", background: "#ffffff", text: "#334155", button: "#0f172a", accent: "#f8fafc" },
     theme: {
       layout: "classic",
       fontFamily: "Inter",
       primaryColor: "#0f172a",
       backgroundColor: "#ffffff",
-      textColor: "#0f172a",
+      textColor: "#334155",
       buttonColor: "#0f172a",
-      buttonText: "Pagar agora",
+      buttonText: "Finalizar compra",
     },
     blocks: (name) => [
+      spacer(12),
       heading(name, "xl", "center"),
-      spacer(8),
+      text("Pagamento seguro e acesso imediato após a confirmação.", "center"),
+      spacer(16),
       orderSummary(),
-      spacer(8),
+      spacer(12),
       payment(),
-      spacer(8),
+      spacer(12),
       customerInfo(),
-      submit("Pagar agora"),
+      submit("Finalizar compra"),
+      spacer(8),
     ],
   },
   {
     id: "minimal",
-    name: "Minimal",
-    description: "Clean e direto, focado em conversão",
-    tag: "E-books, planilhas, mentorias rápidas",
-    preview: { primary: "#111827", background: "#ffffff", text: "#111827", button: "#111827" },
+    name: "Conversão",
+    description: "Layout enxuto para máxima conversão",
+    tag: "E-books e digitais",
+    preview: { primary: "#3b82f6", background: "#f8fafc", text: "#1e293b", button: "#2563eb", accent: "#eff6ff" },
     theme: {
       layout: "minimal",
       fontFamily: "Inter",
-      primaryColor: "#111827",
-      backgroundColor: "#ffffff",
-      textColor: "#111827",
-      buttonColor: "#111827",
-      buttonText: "Finalizar compra",
+      primaryColor: "#2563eb",
+      backgroundColor: "#f8fafc",
+      textColor: "#1e293b",
+      buttonColor: "#2563eb",
+      buttonText: "Comprar agora",
     },
     blocks: (name) => [
-      heading(name, "xl", "center"),
-      spacer(8),
+      spacer(16),
+      heading(name, "lg", "center"),
+      spacer(20),
       orderSummary(),
       spacer(16),
       payment(["pix", "credit"]),
       spacer(12),
       customerInfo(),
-      spacer(8),
-      submit("Finalizar compra"),
+      submit("Comprar agora"),
     ],
   },
   {
     id: "sales",
-    name: "Página de Vendas",
-    description: "Long-form com benefícios e prova social",
-    tag: "Cursos, mentorias, treinamentos",
-    preview: { primary: "#00b348", background: "#ffffff", text: "#0f172a", button: "#00b348" },
+    name: "Vendas",
+    description: "Benefícios e prova social para convencer",
+    tag: "Cursos e mentorias",
+    preview: { primary: "#059669", background: "#ffffff", text: "#14532d", button: "#059669", accent: "#ecfdf5" },
     theme: {
       layout: "modern",
       fontFamily: "Poppins",
-      primaryColor: "#00b348",
+      primaryColor: "#059669",
       backgroundColor: "#ffffff",
-      textColor: "#0f172a",
-      buttonColor: "#00b348",
-      buttonText: "Quero garantir minha vaga",
+      textColor: "#14532d",
+      buttonColor: "#059669",
+      buttonText: "Quero começar",
     },
     blocks: (name, description) => [
       heading(name, "xl", "center"),
       spacer(8),
-      text(description || "Descrição persuasiva do produto.", "center"),
+      text(description || "Tudo o que você precisa em um só lugar.", "center"),
+      spacer(16),
       divider(),
-      heading("O que você vai receber", "md", "left"),
-      benefits([
-        "Acesso vitalício ao conteúdo",
-        "Suporte direto pelo WhatsApp",
-        "Garantia incondicional de 7 dias",
-        "Bônus exclusivos incluídos",
-      ]),
-      divider(),
-      heading("Veja o que dizem nossos alunos", "md", "left"),
-      testimonial(
-        "Esse curso mudou completamente minha forma de trabalhar. Recomendo demais!",
-        "Maria Silva",
-        "Aluna do curso"
-      ),
-      divider(),
-      heading("Garanta sua vaga agora", "md", "center"),
-      countdown(30, "Oferta de lançamento termina em"),
-      spacer(8),
+      heading("O que está incluso", "md", "left"),
+      benefits(["Conteúdo completo e atualizado", "Suporte por e-mail", "Acesso vitalício"]),
+      spacer(12),
+      testimonial("Resultado real e transformador.", "Cliente verificado", ""),
+      spacer(16),
       orderSummary(),
-      spacer(8),
-      orderBump(
-        "E-book: 50 templates de posts",
-        "Receba 50 templates prontos para postar nas redes sociais e aumentar suas vendas.",
-        27,
-        97
-      ),
-      spacer(8),
+      spacer(12),
       payment(["pix", "credit"]),
       spacer(8),
       customerInfo(),
-      submit("Quero garantir minha vaga"),
+      submit("Quero começar"),
     ],
   },
   {
     id: "premium",
     name: "Premium",
-    description: "Dark mode elegante para high-ticket",
-    tag: "Mentorias premium, consultorias, masterminds",
-    preview: { primary: "#facc15", background: "#0a0a0a", text: "#fafafa", button: "#facc15" },
+    description: "Visual sofisticado para alto ticket",
+    tag: "Consultorias",
+    preview: { primary: "#c9a227", background: "#0c0c0c", text: "#f5f5f5", button: "#c9a227", accent: "#1a1a1a" },
     theme: {
       layout: "modern",
       fontFamily: "Montserrat",
-      primaryColor: "#facc15",
-      backgroundColor: "#0a0a0a",
-      textColor: "#fafafa",
-      buttonColor: "#facc15",
-      buttonText: "Aplicar agora",
+      primaryColor: "#c9a227",
+      backgroundColor: "#0c0c0c",
+      textColor: "#f5f5f5",
+      buttonColor: "#c9a227",
+      buttonText: "Garantir minha vaga",
     },
     blocks: (name) => [
+      spacer(8),
+      text("EXPERIÊNCIA EXCLUSIVA", "center"),
       heading(name, "xl", "center"),
       spacer(8),
-      text("Vagas limitadas para profissionais que querem resultados reais.", "center"),
-      countdown(1440, "As inscrições fecham em"),
-      divider(),
-      heading("Para quem é esse programa", "md", "left"),
-      benefits([
-        "Profissionais que querem acelerar resultados",
-        "Empreendedores em fase de escala",
-        "Líderes buscando posicionamento estratégico",
-      ], "star"),
-      divider(),
-      heading("Depoimentos", "md", "left"),
-      testimonial(
-        "Em 6 meses dobrei meu faturamento. A mentoria vale 10x o investimento.",
-        "João Pereira",
-        "CEO, Empresa X"
-      ),
-      testimonial(
-        "A metodologia é única. Nunca vi nada igual no mercado.",
-        "Ana Costa",
-        "Diretora de Marketing"
-      ),
-      divider(),
-      heading("Finalize sua inscrição", "md", "center"),
+      text("Para quem busca resultados de verdade.", "center"),
+      spacer(16),
+      benefits(["Método comprovado", "Acompanhamento dedicado", "Comunidade seleta"], "star"),
+      spacer(16),
       orderSummary(),
-      spacer(8),
+      spacer(12),
       payment(["credit", "pix"]),
       spacer(8),
       customerInfo(),
-      submit("Aplicar agora"),
-      text("Pagamento seguro · Garantia incondicional de 7 dias", "center"),
+      submit("Garantir minha vaga"),
     ],
   },
   {
     id: "bold",
-    name: "Bold",
-    description: "Colorido e impactante para lançamentos",
-    tag: "Lançamentos, promoções, eventos",
-    preview: { primary: "#ec4899", background: "#fef3f9", text: "#831843", button: "#ec4899" },
+    name: "Lançamento",
+    description: "Visual vibrante para campanhas",
+    tag: "Promoções",
+    preview: { primary: "#7c3aed", background: "#faf5ff", text: "#4c1d95", button: "#6d28d9", accent: "#ede9fe" },
     theme: {
       layout: "modern",
       fontFamily: "Poppins",
-      primaryColor: "#ec4899",
-      backgroundColor: "#fef3f9",
-      textColor: "#831843",
-      buttonColor: "#ec4899",
-      buttonText: "Quero meu acesso",
+      primaryColor: "#7c3aed",
+      backgroundColor: "#faf5ff",
+      textColor: "#4c1d95",
+      buttonColor: "#6d28d9",
+      buttonText: "Garantir meu acesso",
     },
     blocks: (name) => [
-      text("OFERTA RELÂMPAGO", "center"),
-      spacer(4),
       heading(name, "xl", "center"),
-      spacer(4),
-      text("Não perca essa chance única.", "center"),
-      spacer(12),
-      countdown(60, "Termina em"),
-      spacer(12),
-      orderSummary(),
-      spacer(12),
-      orderBump(
-        "Bônus: 5 aulas extras",
-        "Mais 5 aulas avançadas para você dominar o assunto por completo.",
-        19,
-        67
-      ),
       spacer(8),
+      text("Oferta disponível por tempo limitado.", "center"),
+      spacer(16),
+      orderSummary(),
+      spacer(16),
       payment(["pix", "credit"]),
       spacer(8),
       customerInfo(),
-      submit("Quero meu acesso"),
+      submit("Garantir meu acesso"),
     ],
   },
 ]
@@ -275,13 +219,9 @@ export function getTemplate(id: string): CheckoutTemplate | undefined {
 export const DEFAULT_TEMPLATE_ID = "blank"
 
 export const COLOR_PRESETS = [
-  "#0f172a", "#1e293b", "#475569", "#94a3b8", "#cbd5e1",
-  "#ffffff", "#f8fafc", "#f1f5f9", "#e2e8f0",
-  "#00e567", "#00b348", "#10b981", "#059669",
-  "#3b82f6", "#2563eb", "#1d4ed8", "#1e40af",
-  "#8b5cf6", "#7c3aed", "#6d28d9",
-  "#ec4899", "#db2777", "#be185d",
-  "#ef4444", "#dc2626", "#b91c1c",
-  "#f59e0b", "#facc15", "#eab308", "#ca8a04",
-  "#f97316", "#ea580c",
+  "#0f172a", "#1e293b", "#334155", "#64748b",
+  "#ffffff", "#f8fafc", "#f1f5f9",
+  "#2563eb", "#3b82f6", "#059669", "#10b981",
+  "#7c3aed", "#6d28d9", "#c9a227", "#d97706",
+  "#ec4899", "#ef4444", "#0c0c0c",
 ]
